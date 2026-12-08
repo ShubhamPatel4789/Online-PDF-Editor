@@ -33,6 +33,11 @@
     <button class="tool-btn" data-tool="signature" title="Signature (S)" aria-label="Signature tool">✍</button>
     <button class="tool-btn" data-tool="whiteout" title="Whiteout (W)" aria-label="Whiteout tool">▯</button>
     <button class="tool-btn" data-tool="eraser" title="Eraser (X) — click an annotation to delete it" aria-label="Eraser tool">⌫</button>
+    <button class="tool-btn" data-tool="edittext" title="Edit text (G) — click existing text to replace it" aria-label="Edit text tool">✐</button>
+    <button class="tool-btn" data-tool="redact" title="Redact (K) — cover content with a black bar" aria-label="Redact tool">⬛</button>
+    <button class="tool-btn" data-tool="stamp" title="Stamp (M) — place an Approved / Confidential / Draft stamp" aria-label="Stamp tool">✔</button>
+    <button class="tool-btn" data-tool="crop" title="Crop page (C) — drag the area to keep" aria-label="Crop page tool">◫</button>
+    <button class="tool-btn" data-tool="link" title="Add link (N) — drag a rectangle and attach a URL" aria-label="Add link tool">🔗</button>
   </nav>
 
   <div class="top-actions">
@@ -40,10 +45,17 @@
     <button id="btnUndo" class="btn icon-btn" title="Undo (Ctrl+Z)" disabled>↩</button>
     <button id="btnRedo" class="btn icon-btn" title="Redo (Ctrl+Y)" disabled>↪</button>
     <button id="btnTheme" class="btn icon-btn" title="Toggle dark / light theme" aria-label="Toggle theme">🌙</button>
+    <button id="btnHelp" class="btn icon-btn" title="Keyboard shortcuts &amp; help (?)" aria-label="Help and keyboard shortcuts">?</button>
     <button id="btnDownload" class="btn primary" title="Download edited PDF (Ctrl+S)" disabled>⬇ Download</button>
     <button id="btnMenu" class="btn" title="More actions">⋯</button>
   </div>
 </header>
+
+<!-- Contextual hint bar -->
+<div id="hintBar" role="status">
+  <span id="hintText">Open a PDF to start editing.</span>
+  <span id="draftStatus" class="draft-status"></span>
+</div>
 
 <!-- ======================= MENU (dropdown) ======================= -->
 <div id="menu" class="menu hidden" role="menu" aria-label="More actions">
@@ -60,6 +72,21 @@
   <button id="menuRotateRight" role="menuitem">Rotate page right ⟳</button>
   <button id="menuDeletePage" role="menuitem">Delete current page</button>
   <button id="menuShortcuts" role="menuitem">Keyboard shortcuts</button>
+  <button id="menuRotateAllL" role="menuitem">Rotate all pages left</button>
+  <button id="menuRotateAllR" role="menuitem">Rotate all pages right</button>
+  <button id="menuDeleteSelected" role="menuitem">Delete selected pages</button>
+  <button id="menuExportPng" role="menuitem">Export current page as PNG</button>
+  <button id="menuExportPngAll" role="menuitem">Export all pages as PNG</button>
+  <button id="menuPrint" role="menuitem">Print…</button>
+  <button id="menuFind" role="menuitem">Find in document (Ctrl+F)</button>
+</div>
+
+<!-- Thumbnail context menu -->
+<div id="thumbMenu" class="menu hidden" role="menu" aria-label="Page actions">
+  <button id="thumbRotateL" role="menuitem">Rotate left ⟲</button>
+  <button id="thumbRotateR" role="menuitem">Rotate right ⟳</button>
+  <button id="thumbDuplicate" role="menuitem">Duplicate page</button>
+  <button id="thumbDelete" role="menuitem">Delete page</button>
 </div>
 
 <!-- ======================= MAIN LAYOUT ======================= -->
@@ -90,6 +117,15 @@
       <button id="btnZoomIn" class="btn icon-btn" title="Zoom in">+</button>
       <button id="btnFitWidth" class="btn" title="Fit width">Fit width</button>
       <button id="btnFitPage" class="btn" title="Fit page">Fit page</button>
+      <button id="btnFind" class="btn icon-btn" title="Find in document (Ctrl+F)" aria-label="Find in document">🔍</button>
+    </div>
+
+    <div id="findBar" class="find-bar hidden" role="search">
+      <input id="findInput" type="text" placeholder="Find in document…" aria-label="Find text">
+      <span id="findCount" aria-live="polite"></span>
+      <button id="btnFindPrev" class="btn icon-btn small" title="Previous match" aria-label="Previous match">‹</button>
+      <button id="btnFindNext" class="btn icon-btn small" title="Next match" aria-label="Next match">›</button>
+      <button id="btnFindClose" class="btn icon-btn small" title="Close find" aria-label="Close find">×</button>
     </div>
 
     <div id="viewer" class="viewer" tabindex="0" aria-label="PDF pages">
@@ -104,12 +140,16 @@
         </div>
         <ul class="feature-list">
           <li>✍️ Add text, draw, highlight, shapes &amp; arrows</li>
+          <li>✐ Edit existing text in one click</li>
           <li>🖊️ Sign documents with a drawn signature</li>
           <li>🖼️ Insert images &amp; white out anything</li>
-          <li>🔄 Rotate, reorder, duplicate &amp; delete pages</li>
+          <li>⬛ Redact, stamp &amp; add links</li>
+          <li>📝 Fill in form fields</li>
+          <li>🔄 Rotate, crop, reorder, duplicate &amp; delete pages</li>
           <li>🔗 Merge PDFs &amp; split pages out</li>
           <li>🔢 Page numbers &amp; watermarks</li>
-          <li>↩️ Full undo / redo, works offline after load</li>
+          <li>🔍 Find text, export pages as PNG, print</li>
+          <li>↩️ Full undo / redo, autosaved drafts</li>
           <li>📱 Mobile &amp; laptop friendly</li>
         </ul>
         <p class="empty-note">Tip: existing PDF text can't be reflowed — cover it with Whiteout, then type over it.</p>
@@ -153,7 +193,32 @@
       </section>
       <section class="prop-group" data-for="select">
         <p class="hint">Click an annotation to select it. Drag to move, drag a corner handle to resize, Delete key to remove.</p>
+        <p class="hint hidden" id="formHint">This PDF has form fields — click a field to fill it in. Filled values are saved into the downloaded PDF.</p>
         <button id="btnDeleteSelection" class="btn danger" disabled>Delete selection</button>
+      </section>
+      <section class="prop-group" data-for="edittext">
+        <p class="hint">Click existing text to cover it and type a replacement. The original text is hidden with white underneath.</p>
+      </section>
+      <section class="prop-group" data-for="redact">
+        <p class="hint">Drag over content to cover it with a solid black bar. Redact covers content — it does not remove the underlying text from the file.</p>
+      </section>
+      <section class="prop-group" data-for="stamp">
+        <label>Stamp</label>
+        <div class="btn-row wrap stamp-picker" id="stampPicker">
+          <button class="btn stamp-btn on" data-stamp="approved">APPROVED</button>
+          <button class="btn stamp-btn" data-stamp="confidential">CONFIDENTIAL</button>
+          <button class="btn stamp-btn" data-stamp="draft">DRAFT</button>
+          <button class="btn stamp-btn" data-stamp="received">RECEIVED</button>
+          <button class="btn stamp-btn" data-stamp="date">DATE</button>
+        </div>
+        <p class="hint">Pick a stamp, then click a page to place it. Stamps can be moved and resized.</p>
+      </section>
+      <section class="prop-group" data-for="crop">
+        <p class="hint">Drag a rectangle around the area to keep. Everything outside is dimmed in the preview and cut on export.</p>
+        <button id="btnResetCrop" class="btn">Reset crop</button>
+      </section>
+      <section class="prop-group" data-for="link">
+        <p class="hint">Drag a rectangle on a page, then enter the URL. The link works in the downloaded PDF.</p>
       </section>
       <section class="prop-group">
         <h3>Page</h3>
@@ -193,6 +258,17 @@
   <button class="tool-btn" data-tool="signature" title="Signature">✍</button>
   <button class="tool-btn" data-tool="whiteout" title="Whiteout">▯</button>
   <button class="tool-btn" data-tool="eraser" title="Eraser">⌫</button>
+  <button class="tool-btn" data-tool="edittext" title="Edit text">✐</button>
+  <button class="tool-btn" data-tool="redact" title="Redact">⬛</button>
+  <button class="tool-btn" data-tool="stamp" title="Stamp">✔</button>
+  <button class="tool-btn" data-tool="crop" title="Crop page">◫</button>
+  <button class="tool-btn" data-tool="link" title="Add link">🔗</button>
+  <button id="btnMobileProps" class="btn mbar-action" title="Properties panel" aria-label="Toggle properties panel">⚙</button>
+  <button id="btnMobileUndo" class="btn icon-btn mbar-action" title="Undo" aria-label="Undo">↩</button>
+  <button id="btnMobileRedo" class="btn icon-btn mbar-action" title="Redo" aria-label="Redo">↪</button>
+  <button id="btnMobileZoomOut" class="btn icon-btn mbar-action" title="Zoom out" aria-label="Zoom out">−</button>
+  <button id="btnMobileZoomIn" class="btn icon-btn mbar-action" title="Zoom in" aria-label="Zoom in">+</button>
+  <button id="btnMobileFit" class="btn mbar-action" title="Fit width" aria-label="Fit width">Fit</button>
 </nav>
 
 <!-- ======================= MODALS ======================= -->
@@ -310,9 +386,33 @@
       <tr><td>Delete / Backspace</td><td>Delete selected annotation</td></tr>
       <tr><td>← / →</td><td>Previous / next page</td></tr>
       <tr><td>V / T / D / H / R / E / L / A / I / S / W / X</td><td>Tools: Select, Text, Draw, Highlight, Rectangle, Ellipse, Line, Arrow, Image, Signature, Whiteout, Eraser</td></tr>
+      <tr><td>G / K / M / C / N</td><td>Tools: Edit text, Redact, Stamp, Crop page, Add link</td></tr>
+      <tr><td>Ctrl/⌘ + F</td><td>Find text in document</td></tr>
+      <tr><td>Ctrl/⌘ + P</td><td>Print (renders all pages first)</td></tr>
       <tr><td>Esc</td><td>Deselect / close dialog</td></tr>
     </table>
     <div class="modal-actions"><button id="btnShortcutsClose" class="btn primary">Close</button></div>
+  </div>
+
+  <!-- Resume draft -->
+  <div id="modalDraft" class="modal hidden" role="dialog" aria-label="Resume last edit">
+    <h2>Resume your last edit?</h2>
+    <p id="draftInfo" class="hint"></p>
+    <p class="hint">Your annotations, page order, rotations and form entries from the last session can be restored — just re-open the same PDF file first. (The PDF itself is never stored; only your edits are.)</p>
+    <div class="modal-actions">
+      <button id="btnDraftResume" class="btn primary">Resume</button>
+      <button id="btnDraftDiscard" class="btn">Discard draft</button>
+    </div>
+  </div>
+
+  <!-- Add link -->
+  <div id="modalLink" class="modal hidden" role="dialog" aria-label="Add link">
+    <h2>Add link</h2>
+    <label>URL <input type="text" id="linkUrl" placeholder="https://example.com" inputmode="url"></label>
+    <div class="modal-actions">
+      <button id="btnLinkAdd" class="btn primary">Add link</button>
+      <button id="btnLinkCancel" class="btn">Cancel</button>
+    </div>
   </div>
 </div>
 
@@ -320,6 +420,32 @@
 <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
 <input type="file" id="mergeInput" accept="application/pdf,.pdf" hidden>
 <input type="file" id="imageInput" accept="image/*" hidden>
+
+<div id="tooltip" class="tooltip hidden" role="tooltip"></div>
+<div id="printArea" class="hidden" aria-hidden="true"></div>
+
+<!-- Loading overlay -->
+<div id="loadingOverlay" class="loading-overlay hidden" role="status">
+  <div class="loading-card">
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <div id="loadingText">Loading…</div>
+    <div class="loading-bar"><div id="loadingFill"></div></div>
+  </div>
+</div>
+
+<!-- First-run tour -->
+<div id="tourOverlay" class="tour-overlay hidden" role="dialog" aria-label="Quick tour">
+  <div class="tour-card">
+    <div class="tour-dots" id="tourDots"></div>
+    <h2 id="tourTitle"></h2>
+    <p id="tourText"></p>
+    <label class="check tour-check"><input type="checkbox" id="tourDontShow"> Don't show again</label>
+    <div class="modal-actions">
+      <button id="btnTourSkip" class="btn">Skip tour</button>
+      <button id="btnTourNext" class="btn primary">Next</button>
+    </div>
+  </div>
+</div>
 
 <div id="toast" class="toast hidden" role="status"></div>
 

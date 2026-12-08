@@ -27,10 +27,19 @@ Your files never leave your device. There is no server and no upload: PDFs are o
 | Signature | Draw on the signature pad; saved signatures are kept in the browser; click to place, drag to move/resize |
 | Whiteout | Drag a white rectangle over anything to cover it |
 | Eraser | Click an annotation to delete it |
+| Edit text | Click existing text to replace it — covers it with white and opens a text box in one step |
+| Redact | Drag a solid black bar over content (covers it; does not remove the underlying text from the file) |
+| Stamp | Place an Approved / Confidential / Draft / Received / date stamp; movable and resizable like other annotations |
+| Crop page | Drag the area to keep; the rest is cut on export (Reset crop in the properties panel) |
+| Add link | Drag a rectangle, enter a URL — the link works in the downloaded PDF |
+| Fill forms | PDFs with AcroForm fields show fillable inputs in Select mode; text fields, checkboxes and dropdowns; values are baked into the downloaded PDF |
+
+A one-line hint under the toolbar always explains what the active tool does.
 
 ### Pages
 - Thumbnails sidebar (click to jump, drag to reorder, × to delete, Ctrl/Cmd-click to multi-select)
-- Rotate left/right 90°, duplicate page, delete page, add blank page (A4 / Letter, before/after current or at end)
+- Per-thumbnail menu (⋯ on hover): rotate left/right, duplicate, delete
+- Rotate left/right 90°, rotate **all** pages, duplicate page, delete page or all selected pages, add blank page (A4 / Letter, before/after current or at end)
 - Page navigation: prev/next, page-number input, arrow keys
 - Zoom: fit-width, fit-page, 50–300% buttons + slider
 
@@ -39,18 +48,26 @@ Your files never leave your device. There is no server and no upload: PDFs are o
 - **Split / extract**: download a page range as one PDF, or each page as its own PDF; extract Ctrl/Cmd-selected pages as a new PDF
 - **Page numbers**: position (top/bottom, left/center/right) + format (`1`, `Page 1`, `Page 1 of 5`, `— 1 —`), start page
 - **Watermark**: text, opacity, size, angle, colour (diagonal by default)
+- **Find text** (Ctrl/⌘+F): search the whole document, jump between matches, matches highlighted on the page
+- **Export pages as PNG**: current page or all pages, rendered at 2×
+- **Print** (Ctrl/⌘+P): renders all pages with annotations and opens the print dialog
 
 ### Editing support
 - Undo / redo (Ctrl/⌘+Z, Ctrl/⌘+Y or Ctrl/⌘+Shift+Z), covering annotations and page operations
+- **Autosave drafts**: every change is saved to a draft on this device (IndexedDB, localStorage fallback). Re-open the same PDF later and you are offered "Resume your last edit?" — your annotations, page order, rotations, crops and form entries are restored. The PDF itself is never stored; only your edits are.
+- **First-run tour**: a short 3-step overlay on first load, dismissable with a "Don't show again" option
+- **Toasts** confirm every action ("Page rotated", "Signature added", "PDF downloaded — 1.2 MB"); the hint bar also shows when a draft was last saved
 - Unsaved-changes dot in the header + a warning if you try to leave with unsaved edits
 - Download: **Download PDF** (all edits applied, Ctrl/⌘+S) and **Download a copy** (the original file, untouched); the exported file size is shown after each export
 
 ### Layout & input
 - **Desktop/laptop:** left thumbnails sidebar, top toolbar, right properties panel — all collapsible
-- **Mobile (under ~768 px):** bottom tool bar, thumbnails as a collapsible horizontal strip, touch targets ≥ 44 px
-- Pointer events (`pointerdown`/`move`/`up`) so mouse and touch both work for drawing; in Select mode touch scrolls the page, in drawing modes touch draws
+- **Mobile (under ~768 px):** bottom tool bar (with undo/redo and zoom controls), thumbnails as a swipeable horizontal strip, properties panel as a bottom sheet (⚙ button), touch targets ≥ 44 px
+- Pointer events (`pointerdown`/`move`/`up`) so mouse and touch both work for drawing; strokes are coalesced through `requestAnimationFrame` and canvases use `touch-action: none`, so drawing on mobile never scrolls the page
+- Rendered pages are cached and only re-rendered when zoom, rotation or content actually changes; zoom-slider re-renders are debounced; pages still render lazily as you scroll
 - Dark / light theme toggle (remembered in the browser)
-- Keyboard shortcuts: `V T D H R E L A I S W X` switch tools, `Delete` removes the selection, `←`/`→` change page, `Esc` deselects/closes dialogs
+- Keyboard shortcuts: `V T D H R E L A I S W X` switch tools, `G K M C N` switch to Edit text / Redact / Stamp / Crop / Link, `Ctrl/⌘+F` find, `Ctrl/⌘+P` print, `Delete` removes the selection, `←`/`→` change page, `Esc` deselects/closes dialogs
+- Accessibility: visible focus outlines, `aria-label`s on icon buttons, tooltips on hover/focus for every toolbar button, and a "?" button that opens the shortcuts help
 
 ## Browser support
 
@@ -78,10 +95,12 @@ README.md         this file
 
 ## Known limits
 
-- **No OCR, and no reflowing or editing of existing PDF text.** To change existing text, cover it with Whiteout and type over it.
-- **Form fields are mostly preserved.** Export modifies a fresh copy of your original PDF in place (reordering, rotating and annotating its own pages), so interactive form fields on the original document's pages — and their values — survive. Fields on pages merged in from *other* PDFs are best-effort and may be lost, because pdf-lib does not carry document-level AcroForm definitions across when pages are copied between documents. (Text you add yourself is always preserved.)
+- **No OCR, and no reflowing of existing PDF text.** The Edit-text tool covers the clicked text with white and lets you type a replacement in one step; Whiteout + retype is the manual equivalent.
+- **Redact covers content; it does not remove it.** The black bar is drawn over the content in the exported PDF, but the underlying text is still in the file. Do not use it for legally sensitive redaction.
+- **Form filling:** text fields, checkboxes and dropdowns on the original document's pages can be filled in and are baked into the downloaded PDF. Radio groups and buttons are not supported, and fields on pages whose source PDF already carries an intrinsic `/Rotate` value are skipped. Fields on pages merged in from *other* PDFs are best-effort and may be lost, because pdf-lib does not carry document-level AcroForm definitions across when pages are copied between documents. (Text you add yourself is always preserved.)
 - **Annotations on rotated pages:** annotations rotate with the page when you rotate it in the editor. Pages whose source PDF already carries an intrinsic `/Rotate` value are handled on export (positions and text orientation are mapped), but very unusual rotations combined with user rotation are less tested.
 - **Fonts:** added text uses the built-in Helvetica family (regular / bold / italic / bold-italic). Custom fonts and non-Latin scripts beyond what Helvetica covers are not embedded.
 - **Very large PDFs** (hundreds of pages) render lazily as you scroll, but export can take a few seconds — keep the tab open until the download starts.
-- **Split into separate files** triggers one download per page; browsers may ask you to allow multiple downloads.
+- **Split into separate files** and **Export all pages as PNG** trigger one download per page; browsers may ask you to allow multiple downloads.
 - Signatures are stored in the browser's local storage on the same device only.
+- Drafts are stored on the same device/browser only, and only the edits are stored — you must re-open the same PDF file to resume a draft.
