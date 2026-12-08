@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="Free online PDF editor — annotate, draw, sign, merge, split and export PDFs. Your files never leave your device.">
+<title>PDF Editor — Edit PDFs in your browser</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+</head>
+<body data-theme="light">
+
+<!-- ======================= HEADER ======================= -->
+<header id="topbar">
+  <div class="brand" title="PDF Editor">
+    <span class="brand-mark" aria-hidden="true">✎</span>
+    <span class="brand-name">PDF Editor</span>
+    <span id="docName" class="doc-name" title="No document open">No file open</span>
+    <span id="dirtyDot" class="dirty-dot hidden" title="Unsaved changes">●</span>
+  </div>
+
+  <nav id="toolbar" aria-label="Editing tools">
+    <button class="tool-btn active" data-tool="select" title="Select / Pan (V)" aria-label="Select tool">↖</button>
+    <button class="tool-btn" data-tool="text" title="Add text (T)" aria-label="Text tool">T</button>
+    <button class="tool-btn" data-tool="draw" title="Freehand draw (D)" aria-label="Draw tool">✒</button>
+    <button class="tool-btn" data-tool="highlight" title="Highlight (H)" aria-label="Highlight tool">▬</button>
+    <button class="tool-btn" data-tool="rect" title="Rectangle (R)" aria-label="Rectangle tool">▭</button>
+    <button class="tool-btn" data-tool="ellipse" title="Ellipse (E)" aria-label="Ellipse tool">◯</button>
+    <button class="tool-btn" data-tool="line" title="Line (L)" aria-label="Line tool">╱</button>
+    <button class="tool-btn" data-tool="arrow" title="Arrow (A)" aria-label="Arrow tool">➔</button>
+    <button class="tool-btn" data-tool="image" title="Add image (I)" aria-label="Image tool">🖼</button>
+    <button class="tool-btn" data-tool="signature" title="Signature (S)" aria-label="Signature tool">✍</button>
+    <button class="tool-btn" data-tool="whiteout" title="Whiteout (W)" aria-label="Whiteout tool">▯</button>
+    <button class="tool-btn" data-tool="eraser" title="Eraser (X) — click an annotation to delete it" aria-label="Eraser tool">⌫</button>
+  </nav>
+
+  <div class="top-actions">
+    <button id="btnOpen" class="btn" title="Open a PDF file">Open</button>
+    <button id="btnUndo" class="btn icon-btn" title="Undo (Ctrl+Z)" disabled>↩</button>
+    <button id="btnRedo" class="btn icon-btn" title="Redo (Ctrl+Y)" disabled>↪</button>
+    <button id="btnTheme" class="btn icon-btn" title="Toggle dark / light theme" aria-label="Toggle theme">🌙</button>
+    <button id="btnDownload" class="btn primary" title="Download edited PDF (Ctrl+S)" disabled>⬇ Download</button>
+    <button id="btnMenu" class="btn" title="More actions">⋯</button>
+  </div>
+</header>
+
+<!-- ======================= MENU (dropdown) ======================= -->
+<div id="menu" class="menu hidden" role="menu" aria-label="More actions">
+  <button id="menuOpenAnother" role="menuitem">Open another PDF…</button>
+  <button id="menuDownloadCopy" role="menuitem">Download a copy (original, untouched)</button>
+  <button id="menuMerge" role="menuitem">Merge another PDF…</button>
+  <button id="menuSplit" role="menuitem">Split / extract pages…</button>
+  <button id="menuExtract" role="menuitem">Extract selected pages…</button>
+  <button id="menuPageNumbers" role="menuitem">Add page numbers…</button>
+  <button id="menuWatermark" role="menuitem">Add watermark…</button>
+  <button id="menuAddBlank" role="menuitem">Add blank page…</button>
+  <button id="menuDuplicatePage" role="menuitem">Duplicate current page</button>
+  <button id="menuRotateLeft" role="menuitem">Rotate page left ⟲</button>
+  <button id="menuRotateRight" role="menuitem">Rotate page right ⟳</button>
+  <button id="menuDeletePage" role="menuitem">Delete current page</button>
+  <button id="menuShortcuts" role="menuitem">Keyboard shortcuts</button>
+</div>
+
+<!-- ======================= MAIN LAYOUT ======================= -->
+<div id="layout">
+
+  <!-- Thumbnails sidebar -->
+  <aside id="sidebar" aria-label="Page thumbnails">
+    <div class="sidebar-head">
+      <span id="pageCountLabel">No pages</span>
+      <button id="btnCollapseSidebar" class="btn icon-btn small" title="Hide thumbnails">«</button>
+    </div>
+    <div id="thumbs" class="thumbs"></div>
+    <button id="btnShowSidebar" class="btn hidden" title="Show thumbnails">» Pages</button>
+  </aside>
+
+  <!-- Page view -->
+  <main id="viewerWrap">
+    <div id="pageBar" class="page-bar">
+      <button id="btnPrevPage" class="btn icon-btn" title="Previous page (←)">‹</button>
+      <span class="page-indicator">
+        <input id="pageInput" type="number" min="1" value="1" aria-label="Current page"> / <span id="pageTotal">0</span>
+      </span>
+      <button id="btnNextPage" class="btn icon-btn" title="Next page (→)">›</button>
+      <span class="bar-sep"></span>
+      <button id="btnZoomOut" class="btn icon-btn" title="Zoom out">−</button>
+      <input id="zoomSlider" type="range" min="50" max="300" step="10" value="100" aria-label="Zoom level">
+      <span id="zoomLabel">100%</span>
+      <button id="btnZoomIn" class="btn icon-btn" title="Zoom in">+</button>
+      <button id="btnFitWidth" class="btn" title="Fit width">Fit width</button>
+      <button id="btnFitPage" class="btn" title="Fit page">Fit page</button>
+    </div>
+
+    <div id="viewer" class="viewer" tabindex="0" aria-label="PDF pages">
+      <!-- Empty state -->
+      <div id="emptyState" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">📄</div>
+        <h1>Edit PDFs right in your browser</h1>
+        <p class="empty-sub">No sign-up. No uploads. Your files never leave your device — everything runs locally.</p>
+        <div class="empty-actions">
+          <button id="btnEmptyOpen" class="btn primary big">Open a PDF</button>
+          <label class="btn big" for="fileInput">or drop a PDF anywhere on this page</label>
+        </div>
+        <ul class="feature-list">
+          <li>✍️ Add text, draw, highlight, shapes &amp; arrows</li>
+          <li>🖊️ Sign documents with a drawn signature</li>
+          <li>🖼️ Insert images &amp; white out anything</li>
+          <li>🔄 Rotate, reorder, duplicate &amp; delete pages</li>
+          <li>🔗 Merge PDFs &amp; split pages out</li>
+          <li>🔢 Page numbers &amp; watermarks</li>
+          <li>↩️ Full undo / redo, works offline after load</li>
+          <li>📱 Mobile &amp; laptop friendly</li>
+        </ul>
+        <p class="empty-note">Tip: existing PDF text can't be reflowed — cover it with Whiteout, then type over it.</p>
+      </div>
+      <!-- Pages are rendered here -->
+      <div id="pages" class="pages"></div>
+    </div>
+
+    <!-- Mobile thumbnails strip -->
+    <div id="thumbStrip" class="thumb-strip hidden" aria-label="Page thumbnails"></div>
+  </main>
+
+  <!-- Properties panel -->
+  <aside id="props" aria-label="Properties">
+    <div class="props-head">
+      <h2>Properties</h2>
+      <button id="btnCollapseProps" class="btn icon-btn small" title="Hide properties">»</button>
+    </div>
+    <div id="propsBody" class="props-body">
+      <section class="prop-group" data-for="text draw highlight rect ellipse line arrow">
+        <label>Color <input type="color" id="propColor" value="#ff0000"></label>
+        <div class="swatches" id="colorSwatches"></div>
+      </section>
+      <section class="prop-group" data-for="text">
+        <label>Font size <input type="number" id="propFontSize" min="6" max="120" value="16"> pt</label>
+        <div class="btn-row">
+          <button id="propBold" class="btn toggle-btn" title="Bold">B</button>
+          <button id="propItalic" class="btn toggle-btn" title="Italic">I</button>
+        </div>
+      </section>
+      <section class="prop-group" data-for="draw line arrow">
+        <label>Stroke width <input type="range" id="propWidth" min="1" max="20" value="2"> <span id="propWidthVal">2 px</span></label>
+      </section>
+      <section class="prop-group" data-for="highlight">
+        <label>Highlight color</label>
+        <div class="swatches" id="hlSwatches"></div>
+      </section>
+      <section class="prop-group" data-for="rect ellipse">
+        <label class="check"><input type="checkbox" id="propFill" checked> Fill shape</label>
+        <label>Fill opacity <input type="range" id="propFillOpacity" min="10" max="100" value="100"> <span id="propFillOpacityVal">100%</span></label>
+      </section>
+      <section class="prop-group" data-for="select">
+        <p class="hint">Click an annotation to select it. Drag to move, drag a corner handle to resize, Delete key to remove.</p>
+        <button id="btnDeleteSelection" class="btn danger" disabled>Delete selection</button>
+      </section>
+      <section class="prop-group">
+        <h3>Page</h3>
+        <div class="btn-row wrap">
+          <button id="btnRotateL" class="btn" title="Rotate page left">⟲ Left</button>
+          <button id="btnRotateR" class="btn" title="Rotate page right">⟳ Right</button>
+          <button id="btnDupPage" class="btn" title="Duplicate page">⧉ Duplicate</button>
+          <button id="btnDelPage" class="btn danger" title="Delete page">🗑 Delete</button>
+        </div>
+      </section>
+      <section class="prop-group">
+        <h3>Document</h3>
+        <div class="btn-row wrap">
+          <button id="btnMerge2" class="btn" title="Merge another PDF">Merge…</button>
+          <button id="btnSplit2" class="btn" title="Split / extract pages">Split…</button>
+          <button id="btnPageNum2" class="btn" title="Add page numbers">Page №…</button>
+          <button id="btnWatermark2" class="btn" title="Add watermark">Watermark…</button>
+        </div>
+        <p class="hint" id="exportInfo">No export yet.</p>
+      </section>
+    </div>
+    <button id="btnShowProps" class="btn hidden" title="Show properties">‹ Props</button>
+  </aside>
+</div>
+
+<!-- Mobile bottom toolbar -->
+<nav id="mobileBar" aria-label="Editing tools">
+  <button class="tool-btn active" data-tool="select" title="Select">↖</button>
+  <button class="tool-btn" data-tool="text" title="Text">T</button>
+  <button class="tool-btn" data-tool="draw" title="Draw">✒</button>
+  <button class="tool-btn" data-tool="highlight" title="Highlight">▬</button>
+  <button class="tool-btn" data-tool="rect" title="Rectangle">▭</button>
+  <button class="tool-btn" data-tool="ellipse" title="Ellipse">◯</button>
+  <button class="tool-btn" data-tool="line" title="Line">╱</button>
+  <button class="tool-btn" data-tool="arrow" title="Arrow">➔</button>
+  <button class="tool-btn" data-tool="image" title="Image">🖼</button>
+  <button class="tool-btn" data-tool="signature" title="Signature">✍</button>
+  <button class="tool-btn" data-tool="whiteout" title="Whiteout">▯</button>
+  <button class="tool-btn" data-tool="eraser" title="Eraser">⌫</button>
+</nav>
+
+<!-- ======================= MODALS ======================= -->
+<div id="modalBackdrop" class="modal-backdrop hidden">
+  <!-- Signature -->
+  <div id="modalSignature" class="modal hidden" role="dialog" aria-label="Add signature">
+    <h2>Draw your signature</h2>
+    <canvas id="sigPad" width="520" height="200"></canvas>
+    <div class="modal-actions">
+      <button id="btnSigClear" class="btn">Clear</button>
+      <button id="btnSigUse" class="btn primary">Use signature</button>
+      <button id="btnSigCancel" class="btn">Cancel</button>
+    </div>
+    <div id="savedSigs" class="saved-sigs"></div>
+    <p class="hint">Click a saved signature to place it, or draw a new one. Placed signatures can be moved and resized like images.</p>
+  </div>
+
+  <!-- Page numbers -->
+  <div id="modalPageNum" class="modal hidden" role="dialog" aria-label="Add page numbers">
+    <h2>Add page numbers</h2>
+    <label>Position
+      <select id="pnPosition">
+        <option value="bottom-center">Bottom center</option>
+        <option value="bottom-right">Bottom right</option>
+        <option value="bottom-left">Bottom left</option>
+        <option value="top-center">Top center</option>
+        <option value="top-right">Top right</option>
+        <option value="top-left">Top left</option>
+      </select>
+    </label>
+    <label>Format
+      <select id="pnFormat">
+        <option value="n">1</option>
+        <option value="page-n">Page 1</option>
+        <option value="n-of-m">Page 1 of 5</option>
+        <option value="dash-n-dash">— 1 —</option>
+      </select>
+    </label>
+    <label>Font size <input type="number" id="pnSize" min="6" max="48" value="11"></label>
+    <label>Start at page <input type="number" id="pnStart" min="1" value="1"></label>
+    <div class="modal-actions">
+      <button id="btnPnApply" class="btn primary">Apply</button>
+      <button id="btnPnRemove" class="btn">Remove</button>
+      <button id="btnPnCancel" class="btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Watermark -->
+  <div id="modalWatermark" class="modal hidden" role="dialog" aria-label="Add watermark">
+    <h2>Add watermark</h2>
+    <label>Text <input type="text" id="wmText" value="CONFIDENTIAL" maxlength="60"></label>
+    <label>Opacity <input type="range" id="wmOpacity" min="5" max="80" value="25"> <span id="wmOpacityVal">25%</span></label>
+    <label>Font size <input type="number" id="wmSize" min="12" max="200" value="72"></label>
+    <label>Angle <input type="number" id="wmAngle" min="-90" max="90" value="-45"> °</label>
+    <label>Color <input type="color" id="wmColor" value="#888888"></label>
+    <div class="modal-actions">
+      <button id="btnWmApply" class="btn primary">Apply</button>
+      <button id="btnWmRemove" class="btn">Remove</button>
+      <button id="btnWmCancel" class="btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Split / extract -->
+  <div id="modalSplit" class="modal hidden" role="dialog" aria-label="Split or extract pages">
+    <h2>Split / extract pages</h2>
+    <p class="hint">Pages: <span id="splitPageInfo"></span></p>
+    <label>Pages <input type="text" id="splitRange" placeholder="e.g. 1-3, 5, 8-10" aria-label="Page range"></label>
+    <div class="modal-actions">
+      <button id="btnSplitExtract" class="btn primary">Download range as one PDF</button>
+      <button id="btnSplitEach" class="btn">Download each page as its own PDF</button>
+      <button id="btnSplitCancel" class="btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Extract selected pages -->
+  <div id="modalExtract" class="modal hidden" role="dialog" aria-label="Extract selected pages">
+    <h2>Extract selected pages</h2>
+    <p class="hint">Click thumbnails in the sidebar to select pages (Ctrl/Cmd-click for several), then download them as a new PDF.</p>
+    <p>Selected: <strong id="extractSelected">none</strong></p>
+    <div class="modal-actions">
+      <button id="btnExtractGo" class="btn primary">Download selected as PDF</button>
+      <button id="btnExtractCancel" class="btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Add blank page -->
+  <div id="modalBlank" class="modal hidden" role="dialog" aria-label="Add blank page">
+    <h2>Add blank page</h2>
+    <label>Size
+      <select id="blankSize">
+        <option value="a4">A4 (595 × 842 pt)</option>
+        <option value="letter">Letter (612 × 792 pt)</option>
+      </select>
+    </label>
+    <label>Insert
+      <select id="blankWhere">
+        <option value="end">At the end</option>
+        <option value="after-current">After current page</option>
+        <option value="before-current">Before current page</option>
+      </select>
+    </label>
+    <div class="modal-actions">
+      <button id="btnBlankAdd" class="btn primary">Add page</button>
+      <button id="btnBlankCancel" class="btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Shortcuts -->
+  <div id="modalShortcuts" class="modal hidden" role="dialog" aria-label="Keyboard shortcuts">
+    <h2>Keyboard shortcuts</h2>
+    <table class="shortcuts">
+      <tr><td>Ctrl/⌘ + Z</td><td>Undo</td></tr>
+      <tr><td>Ctrl/⌘ + Y / Ctrl/⌘ + Shift + Z</td><td>Redo</td></tr>
+      <tr><td>Ctrl/⌘ + S</td><td>Download PDF</td></tr>
+      <tr><td>Delete / Backspace</td><td>Delete selected annotation</td></tr>
+      <tr><td>← / →</td><td>Previous / next page</td></tr>
+      <tr><td>V / T / D / H / R / E / L / A / I / S / W / X</td><td>Tools: Select, Text, Draw, Highlight, Rectangle, Ellipse, Line, Arrow, Image, Signature, Whiteout, Eraser</td></tr>
+      <tr><td>Esc</td><td>Deselect / close dialog</td></tr>
+    </table>
+    <div class="modal-actions"><button id="btnShortcutsClose" class="btn primary">Close</button></div>
+  </div>
+</div>
+
+<!-- Hidden file inputs -->
+<input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+<input type="file" id="mergeInput" accept="application/pdf,.pdf" hidden>
+<input type="file" id="imageInput" accept="image/*" hidden>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
