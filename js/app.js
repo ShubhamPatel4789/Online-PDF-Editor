@@ -61,7 +61,7 @@ const els = {
   modalLink: $('modalLink'), linkUrl: $('linkUrl'), btnLinkAdd: $('btnLinkAdd'), btnLinkCancel: $('btnLinkCancel'),
   thumbMenu: $('thumbMenu'), thumbRotateL: $('thumbRotateL'), thumbRotateR: $('thumbRotateR'),
   thumbDuplicate: $('thumbDuplicate'), thumbDelete: $('thumbDelete'),
-  btnHelp: $('btnHelp'), printArea: $('printArea'), tooltip: $('tooltip'),
+  btnHelp: $('btnHelp'), printArea: $('printArea'), tooltip: $('tooltip'), menuInstallApp: $('menuInstallApp'), menuFullscreen: $('menuFullscreen'),
   btnMobileProps: $('btnMobileProps'), btnMobileUndo: $('btnMobileUndo'), btnMobileRedo: $('btnMobileRedo'),
   btnMobileZoomOut: $('btnMobileZoomOut'), btnMobileZoomIn: $('btnMobileZoomIn'), btnMobileFit: $('btnMobileFit'),
   stampPicker: $('stampPicker'), btnResetCrop: $('btnResetCrop'), formHint: $('formHint'),
@@ -3687,3 +3687,41 @@ initTooltips();
 maybeShowTour();
 loadDraft().then((d) => { state.draftPending = d; });
 window.addEventListener('resize', debounce(() => { if (state.loaded) rerenderVisible(); }, 200));
+
+/* ---------------- PWA install (Android / iOS home-screen app) ---------------- */
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+});
+if (els.menuInstallApp) {
+  els.menuInstallApp.addEventListener('click', async () => {
+    els.menu.classList.add('hidden');
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => null);
+      deferredInstallPrompt = null;
+    } else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+      toast('On iPhone/iPad: tap Share, then “Add to Home Screen”.');
+    } else {
+      toast('On Android: open the browser menu (⋮), then “Install app” / “Add to Home screen”.');
+    }
+  });
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline support unavailable */ });
+  });
+}
+
+if (els.menuFullscreen) {
+  els.menuFullscreen.addEventListener('click', async () => {
+    els.menu.classList.add('hidden');
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    } catch (_) {
+      toast('Full screen is available after installing the app to your home screen.');
+    }
+  });
+}

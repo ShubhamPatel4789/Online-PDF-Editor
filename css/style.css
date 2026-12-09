@@ -559,3 +559,85 @@ body[data-theme="dark"] .sig-banner { background: #453512; color: #fcd34d; borde
 .text-editor-wrap .text-input { line-height: 1.05; }
 
 .text-editor-wrap .text-input { white-space: pre; }
+
+/* ================= Mobile clarity pass (v1.7) ================= */
+.modal input[type="password"], .modal input[type="file"], .modal input[type="email"] {
+  width: 100%; min-height: 44px; padding: 8px 10px; margin-top: 4px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text);
+}
+@media (max-width: 767px) {
+  :root { --mobilebar-h: calc(68px + env(safe-area-inset-bottom)); --topbar-h: 54px; }
+  body { font-size: 15px; }
+  #topbar { padding: 0 8px; gap: 6px; }
+  .brand-mark { width: 32px; height: 32px; }
+  .doc-name { max-width: 72px; }
+  .top-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  #btnOpen, #btnDownload, #btnMenu { min-height: 42px; padding: 6px 10px; }
+  #hintBar { padding: 6px 10px; font-size: 12.5px; line-height: 1.35; }
+  #hintText { white-space: normal; overflow: visible; text-overflow: clip; }
+  .page-bar { flex-wrap: wrap; overflow-x: visible; padding: 6px 8px; row-gap: 6px; }
+  .page-bar .btn, .page-bar .icon-btn { min-height: 42px; min-width: 42px; }
+  #btnSign { order: 2; }
+  #zoomSlider { flex: 1 1 90px; width: auto; min-width: 70px; }
+  #zoomLabel { min-width: 44px; }
+  .bar-sep { display: none; }
+  .viewer { padding: 10px 6px 28px; }
+  .pages { gap: 14px; }
+  .empty-state { margin: 2vh 2px; padding: 20px 16px; border-radius: 16px; }
+  .feature-list { gap: 10px; }
+  .feature-list li { font-size: 14.5px; line-height: 1.35; }
+  #mobileBar {
+    height: var(--mobilebar-h);
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    gap: 4px; align-items: stretch;
+    scrollbar-width: none;
+  }
+  #mobileBar .tool-btn, #mobileBar .btn {
+    flex: 0 0 auto; min-width: 56px; min-height: 58px;
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    font-size: 19px; line-height: 1.05; border-radius: 10px; padding: 4px 6px;
+  }
+  #mobileBar .tool-btn::after, #mobileBar .btn::after {
+    content: attr(data-label); font-size: 10.5px; font-weight: 600; line-height: 1.1;
+    color: var(--text-muted); white-space: nowrap;
+  }
+  #mobileBar .tool-btn.active::after { color: inherit; }
+  #mobileBar .tool-btn.sign-tool { min-width: 64px; font-size: 15px; }
+  #mobileBar .tool-btn.sign-tool::after { content: none; }
+  .modal-backdrop { padding: 10px; align-items: flex-end; }
+  .modal { max-height: calc(100dvh - 20px); padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px; }
+  .modal h2 { font-size: 19px; }
+  .modal label { font-size: 14.5px; }
+  #sigPad { height: min(200px, 34dvh); }
+  .thumb-strip { height: 88px; }
+  .toast { bottom: calc(var(--mobilebar-h) + 12px); font-size: 14.5px; line-height: 1.35; }
+  #props { max-height: 62dvh; padding-bottom: env(safe-area-inset-bottom); }
+  .prop-group input[type="number"], .prop-group input[type="text"], .prop-group select { min-height: 44px; font-size: 16px; }
+  input, select, textarea { font-size: 16px; }
+  .page-bar input { font-size: 16px; }
+}
+@media (max-width: 420px) {
+  .doc-name { display: none; }
+  .app-version { font-size: 10.5px; }
+  #btnOpen { padding: 6px 8px; }
+  #btnDownload { font-size: 13px; padding: 6px 8px; }
+  .page-indicator { gap: 2px; }
+  #pageInput { width: 46px; }
+  #btnFitWidth { padding: 6px 8px; }
+  .empty-state h1 { font-size: 21px; }
+}
+@media (max-width: 340px) {
+  #btnHelp { display: none; }
+  .brand-mark { width: 30px; height: 30px; }
+  #mobileBar .tool-btn, #mobileBar .btn { min-width: 52px; }
+}
+
+/* Full-screen app layout: use every pixel, respect notches/home bar */
+html, body { width: 100%; height: 100dvh; }
+body { position: fixed; inset: 0; }
+#topbar { padding-top: env(safe-area-inset-top); height: calc(var(--topbar-h) + env(safe-area-inset-top)); }
+#layout { height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - var(--mobilebar-h)); }
+@media (min-width: 768px) {
+  #layout { height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top)); }
+}
+.viewer { flex: 1 1 auto; min-height: 0; }
