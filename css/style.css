@@ -675,3 +675,25 @@ body { position: fixed; inset: 0; }
   .page-bar { min-height: 46px; align-items: center; }
   .page-bar .btn, .page-bar .icon-btn { height: 38px; }
 }
+
+/* Menu alignment + clear page thumbnails */
+.menu {
+  top: calc(var(--topbar-h) + env(safe-area-inset-top) + 6px);
+  right: 8px;
+  width: min(330px, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - var(--mobilebar-h) - 14px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.menu button { padding: 11px 12px; font-size: 15px; line-height: 1.25; }
+@media (hover: none) { .tooltip { display: none !important; } }
+.thumb-strip { flex: 0 0 auto; align-items: flex-start; }
+.thumb-strip .thumb { width: 58px; }
+.thumb-strip .thumb canvas { max-height: 62px; object-fit: contain; }
+.thumb-strip .thumb .thumb-num {
+  left: 50%; top: auto; bottom: 3px; transform: translateX(-50%);
+  font-size: 11px; font-weight: 700; padding: 1px 7px;
+}
+@media (max-width: 767px) {
+  .thumb-strip { height: 82px; padding: 6px 8px; }
+}
