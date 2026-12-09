@@ -2128,7 +2128,7 @@ function renderFormFields(idx) {
       inp.type = 'text'; inp.className = 'form-field';
       inp.style.left = sx + 'px'; inp.style.top = sy + 'px';
       inp.style.width = w + 'px'; inp.style.height = h + 'px';
-      inp.style.fontSize = Math.max(6, h * 0.62) + 'px';
+      inp.style.fontSize = Math.max(6, h * 0.55) + 'px';
       inp.value = state.formValues[f.name] ?? f.value ?? '';
       inp.title = f.name; inp.placeholder = '';
       inp.setAttribute('aria-label', 'Form field ' + f.name);

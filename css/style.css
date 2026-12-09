@@ -664,3 +664,14 @@ body { position: fixed; inset: 0; }
   .viewer { padding: 6px 2px 18px; }
   .pages { gap: 10px; }
 }
+
+/* Form values are already rendered in the PDF: keep overlay text hidden
+   until editing so nothing duplicates or overlaps. */
+.form-field { color: transparent; caret-color: #111; line-height: 1; }
+.form-field:focus { color: #111; }
+.page-bar { flex: 0 0 auto; }
+#viewerWrap { min-height: 0; }
+@media (max-width: 767px) {
+  .page-bar { min-height: 46px; align-items: center; }
+  .page-bar .btn, .page-bar .icon-btn { height: 38px; }
+}
