@@ -1,6 +1,6 @@
 # PDF Editor
 
-**Version 1.3** — tap-to-edit: in Select mode, tap any rendered text to edit it, or tap an empty dotted blank line to fill it in. No tool switching needed.
+**Version 1.4** — tap-to-edit alignment fix, two-finger pinch zoom on mobile, and a clearly labelled **✍ Sign** button. In Select mode, tap any rendered text to edit it, or tap an empty dotted blank line to fill it in.
 
 A free, static, single-page PDF editor that runs entirely in the browser. Open a PDF, add text, draw, highlight, sign, insert images, rearrange pages, merge and split files — then download the edited PDF.
 
@@ -26,7 +26,7 @@ Your files never leave your device. There is no server and no upload: PDFs are o
 | Highlight | Transparent yellow / green / pink / blue / orange |
 | Shapes | Rectangle, ellipse, line, arrow — click-drag to draw |
 | Image | Upload an image, place it, drag to move/resize |
-| Signature | Draw on the signature pad; saved signatures are kept in the browser; click to place, drag to move/resize |
+| Signature | Tap the labelled **✍ Sign** button (page bar, toolbar, or first items in the mobile bar); draw on the signature pad; saved signatures are kept in the browser; click to place, drag to move/resize |
 | Whiteout | Drag a white rectangle over anything to cover it |
 | Eraser | Click an annotation to delete it |
 | Edit text | Click existing text to replace it — covers it with white and opens a text box in one step (same as tapping in Select mode) |
@@ -43,7 +43,7 @@ A one-line hint under the toolbar always explains what the active tool does.
 - Per-thumbnail menu (⋯ on hover): rotate left/right, duplicate, delete
 - Rotate left/right 90°, rotate **all** pages, duplicate page, delete page or all selected pages, add blank page (A4 / Letter, before/after current or at end)
 - Page navigation: prev/next, page-number input, arrow keys
-- Zoom: fit-width, fit-page, 50–300% buttons + slider
+- Zoom: two-finger pinch on mobile, Ctrl/⌘ + wheel on desktop, fit-width, fit-page, 50–300% buttons + slider
 
 ### Document
 - **Merge** another PDF's pages onto the end

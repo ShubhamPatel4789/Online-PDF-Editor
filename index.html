@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="Free online PDF editor — annotate, draw, sign, merge, split and export PDFs. Your files never leave your device.">
 <title>PDF Editor — Edit PDFs in your browser</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=1.4">
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 </head>
@@ -16,7 +16,7 @@
   <div class="brand" title="PDF Editor">
     <span class="brand-mark" aria-hidden="true">✎</span>
     <span class="brand-name">PDF Editor</span>
-    <span class="app-version" title="PDF Editor version">v1.3</span>
+    <span class="app-version" title="PDF Editor version">v1.4</span>
     <span id="docName" class="doc-name" title="No document open">No file open</span>
     <span id="dirtyDot" class="dirty-dot hidden" title="Unsaved changes">●</span>
   </div>
@@ -31,7 +31,7 @@
     <button class="tool-btn" data-tool="line" title="Line (L)" aria-label="Line tool">╱</button>
     <button class="tool-btn" data-tool="arrow" title="Arrow (A)" aria-label="Arrow tool">➔</button>
     <button class="tool-btn" data-tool="image" title="Add image (I)" aria-label="Image tool">🖼</button>
-    <button class="tool-btn" data-tool="signature" title="Signature (S)" aria-label="Signature tool">✍</button>
+    <button class="tool-btn sign-tool" data-tool="signature" title="Signature (S)" aria-label="Signature tool">✍ Sign</button>
     <button class="tool-btn" data-tool="whiteout" title="Whiteout (W)" aria-label="Whiteout tool">▯</button>
     <button class="tool-btn" data-tool="eraser" title="Eraser (X) — click an annotation to delete it" aria-label="Eraser tool">⌫</button>
     <button class="tool-btn" data-tool="edittext" title="Edit text (G) — click existing text to replace it" aria-label="Edit text tool">✐</button>
@@ -118,6 +118,7 @@
       </span>
       <button id="btnNextPage" class="btn icon-btn" title="Next page (→)">›</button>
       <span class="bar-sep"></span>
+      <button id="btnSign" class="btn sign-btn" title="Draw and place your signature" aria-label="Add signature">✍ Sign</button>
       <button id="btnZoomOut" class="btn icon-btn" title="Zoom out">−</button>
       <input id="zoomSlider" type="range" min="50" max="300" step="10" value="100" aria-label="Zoom level">
       <span id="zoomLabel">100%</span>
@@ -254,6 +255,7 @@
 <!-- Mobile bottom toolbar -->
 <nav id="mobileBar" aria-label="Editing tools">
   <button class="tool-btn active" data-tool="select" title="Select">↖</button>
+  <button class="tool-btn sign-tool" data-tool="signature" title="Signature" aria-label="Signature tool">✍ Sign</button>
   <button class="tool-btn" data-tool="text" title="Text">T</button>
   <button class="tool-btn" data-tool="draw" title="Draw">✒</button>
   <button class="tool-btn" data-tool="highlight" title="Highlight">▬</button>
@@ -262,7 +264,6 @@
   <button class="tool-btn" data-tool="line" title="Line">╱</button>
   <button class="tool-btn" data-tool="arrow" title="Arrow">➔</button>
   <button class="tool-btn" data-tool="image" title="Image">🖼</button>
-  <button class="tool-btn" data-tool="signature" title="Signature">✍</button>
   <button class="tool-btn" data-tool="whiteout" title="Whiteout">▯</button>
   <button class="tool-btn" data-tool="eraser" title="Eraser">⌫</button>
   <button class="tool-btn" data-tool="edittext" title="Edit text">✐</button>
@@ -457,6 +458,6 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="js/app.js"></script>
+<script src="js/app.js?v=1.4"></script>
 </body>
 </html>

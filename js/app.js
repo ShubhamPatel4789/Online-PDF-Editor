@@ -9,7 +9,7 @@
 
 /* Version marker — visible in the header and on window, so the deployed
    copy can be verified after upload. */
-window.__PDF_EDITOR_VERSION = '1.3';
+window.__PDF_EDITOR_VERSION = '1.4';
 
 /* ---------------- 0. Library setup ---------------- */
 if (typeof pdfjsLib === 'undefined') {
@@ -40,7 +40,7 @@ const els = {
   pageInput: $('pageInput'), pageTotal: $('pageTotal'),
   btnPrevPage: $('btnPrevPage'), btnNextPage: $('btnNextPage'),
   btnZoomOut: $('btnZoomOut'), btnZoomIn: $('btnZoomIn'), zoomSlider: $('zoomSlider'),
-  zoomLabel: $('zoomLabel'), btnFitWidth: $('btnFitWidth'), btnFitPage: $('btnFitPage'),
+  zoomLabel: $('zoomLabel'), btnFitWidth: $('btnFitWidth'), btnFitPage: $('btnFitPage'), btnSign: $('btnSign'),
   propColor: $('propColor'), colorSwatches: $('colorSwatches'), hlSwatches: $('hlSwatches'),
   propFontSize: $('propFontSize'), propBold: $('propBold'), propItalic: $('propItalic'),
   propWidth: $('propWidth'), propWidthVal: $('propWidthVal'),
@@ -592,6 +592,7 @@ const STAMP_COLORS = { approved: '#15803d', confidential: '#b91c1c', draft: '#b4
 
 /* Draw one annotation onto an overlay canvas (screen space). */
 function drawAnnotation(ctx, pg, ann) {
+  if (ann._editing) return;
   const s = state.scale;
   const P = (x, y) => aToScreen(pg, x, y);
   switch (ann.type) {
@@ -1355,6 +1356,108 @@ els.pages.addEventListener('pointercancel', () => {
   if (g && (g.type === 'draw' || g.type === 'shape')) drawOverlay(g.page);
 });
 
+/* Two-finger pinch zoom (mobile). Pointer events are tracked in the
+   capture phase on the viewer so the second finger cannot start a draw /
+   move / tap gesture. The PDF point under the pinch midpoint stays under
+   the fingers while the app scale changes. */
+const pinchPointers = new Map();
+let pinchState = null;
+let pinchSuppressUntilAllUp = false;
+function pinchPair() {
+  const pts = [...pinchPointers.values()];
+  if (pts.length < 2) return null;
+  const [a, b] = pts;
+  return {
+    dist: Math.hypot(a.x - b.x, a.y - b.y),
+    midX: (a.x + b.x) / 2,
+    midY: (a.y + b.y) / 2,
+  };
+}
+els.viewer.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || !state.loaded) return;
+  pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinchPointers.size === 2) {
+    const pair = pinchPair();
+    // Find the page / PDF point under the midpoint for anchoring.
+    let anchor = null;
+    for (let i = 0; i < state.pages.length; i++) {
+      const el = els.pages.children[i];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (pair.midX >= r.left && pair.midX <= r.right && pair.midY >= r.top && pair.midY <= r.bottom) {
+        const [ax, ay] = screenToA(state.pages[i], pair.midX - r.left, pair.midY - r.top);
+        anchor = { page: i, ax, ay };
+        break;
+      }
+    }
+    pinchState = { startDist: Math.max(1, pair.dist), startScale: state.scale, anchor };
+    pinchSuppressUntilAllUp = true;
+    tapStart = null;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (state.gesture) {
+      const g = state.gesture;
+      state.gesture = null;
+      const pel = els.pages.children[g.page];
+      if (pel) pel.style.touchAction = '';
+      if ((g.type === 'move' || g.type === 'resize') && g.orig) {
+        Object.assign(g.ann, clonePlain(g.orig));
+        if (g.historyPushed) { history.stack.pop(); updateUndoButtons(); }
+      }
+      drawOverlay(g.page);
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  } else if (pinchSuppressUntilAllUp) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+els.viewer.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'touch' || !pinchPointers.has(e.pointerId)) return;
+  pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!pinchState || pinchPointers.size < 2) return;
+  const pair = pinchPair();
+  if (!pair || pair.dist < 1) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const newScale = clamp(pinchState.startScale * (pair.dist / pinchState.startDist), 0.5, 3);
+  if (Math.abs(newScale - state.scale) < 0.001) return;
+  setScale(newScale, false);
+  if (pinchState.anchor) {
+    const { page, ax, ay } = pinchState.anchor;
+    const el = els.pages.children[page];
+    const pg = state.pages[page];
+    if (el && pg) {
+      const r = el.getBoundingClientRect();
+      const [sx, sy] = aToScreen(pg, ax, ay);
+      els.viewer.scrollLeft += (r.left + sx) - pair.midX;
+      els.viewer.scrollTop += (r.top + sy) - pair.midY;
+      state.currentPage = page;
+      updateDocInfo();
+      refreshThumbSelection();
+    }
+  }
+}, true);
+function pinchPointerEnd(e) {
+  if (e.pointerType !== 'touch') return;
+  const wasPinching = !!pinchState;
+  pinchPointers.delete(e.pointerId);
+  if (pinchPointers.size < 2) pinchState = null;
+  if (pinchPointers.size === 0) pinchSuppressUntilAllUp = false;
+  if (wasPinching || pinchSuppressUntilAllUp) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+els.viewer.addEventListener('pointerup', pinchPointerEnd, true);
+els.viewer.addEventListener('pointercancel', pinchPointerEnd, true);
+/* Desktop trackpads: Ctrl/⌘ + wheel zooms the PDF, anchored at cursor. */
+els.viewer.addEventListener('wheel', (e) => {
+  if (!state.loaded || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  setScale(state.scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), false);
+}, { passive: false });
+
 function moveAnnotationTo(ann, orig, dx, dy) {
   switch (ann.type) {
     case 'path':
@@ -1476,6 +1579,7 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
 
   const ann = existingAnn || null;
   const size = ann ? ann.size : (fontSizeOverride || state.settings.fontSize);
+  if (ann) { ann._editing = true; drawOverlay(pageIdx); }
   const [sx, sy] = aToScreen(pg, ax, ay);
   const wrap = document.createElement('div');
   wrap.className = 'text-editor-wrap';
@@ -1484,12 +1588,17 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
   const ta = document.createElement('textarea');
   ta.className = 'text-input';
   ta.value = ann ? ann.content : (opts.initialValue || '');
-  ta.style.fontSize = Math.max(16, size * state.scale) + 'px';
+  // Replacement/blank editors match the PDF text size exactly. The old
+  // 16px minimum made the editor much larger than the underlying text at
+  // fit-width zoom, so it wrapped and overlapped neighbouring lines.
+  ta.style.fontSize = (opts.exactSize ? Math.max(8, size * state.scale) : Math.max(16, size * state.scale)) + 'px';
   ta.style.color = ann ? ann.color : state.settings.color;
   ta.style.fontWeight = (ann ? ann.bold : state.settings.bold) ? 'bold' : 'normal';
   ta.style.fontStyle = (ann ? ann.italic : state.settings.italic) ? 'italic' : 'normal';
   ta.style.width = (opts.widthPx || Math.max(140, 220 * state.scale)) + 'px';
-  ta.style.height = Math.max(36, size * 1.4 * state.scale) + 'px';
+  ta.style.height = (opts.exactSize
+    ? Math.max(24, size * 1.18 * state.scale)
+    : Math.max(36, size * 1.4 * state.scale)) + 'px';
   ta.placeholder = 'Type here…';
   ta.setAttribute('aria-label', 'Edit text');
   const actions = document.createElement('div');
@@ -1515,6 +1624,7 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
     done = true;
     const content = ta.value;
     wrap.remove();
+    if (ann) delete ann._editing;
     if (!save) {
       opts.onCancel && opts.onCancel();
       if (!ann) drawOverlay(pageIdx);
@@ -1601,8 +1711,19 @@ async function ensureTextContent(pageIdx) {
 /* Normalise pdf.js text items to { str, x, y, w, h } in A-space. */
 function normalizeTextItems(tc, pageHeight) {
   return (tc.items || []).map((item) => {
-    const h = item.height || 12;
-    return { str: item.str || '', x: item.transform[4], y: pageHeight - item.transform[5] - h, w: item.width || 0, h };
+    const tr = item.transform || [12, 0, 0, 12, 0, 0];
+    // item.height is unreliable on some flattened forms (it can be far
+    // smaller than the glyphs), which put the whiteout/editor below the
+    // visible line and left the original showing. The transform's
+    // vertical scale is the actual font size; transform[5] is baseline.
+    const fontSize = Math.hypot(tr[2] || 0, tr[3] || 0) || item.height || 12;
+    const baselineY = pageHeight - (tr[5] || 0);
+    const h = fontSize * 1.15;
+    return {
+      str: item.str || '', x: tr[4] || 0,
+      y: baselineY - fontSize * 0.85,
+      w: item.width || 0, h, fontSize, baselineY,
+    };
   }).filter((it) => it.str.length > 0);
 }
 
@@ -1704,16 +1825,17 @@ function beginTextReplacement(pageIdx, hit) {
   if (!pg) return;
   const wasDirty = state.dirty;
   pushHistory();
-  const whiteout = { id: uid(), type: 'whiteout', x: hit.x - 2, y: hit.y - 2, w: hit.w + 4, h: hit.h + 4 };
+  const whiteout = { id: uid(), type: 'whiteout', x: hit.x - 3, y: hit.y - 3, w: hit.w + 6, h: hit.h + 6 };
   pg.annotations.push(whiteout);
   setDirty(true);
   drawOverlay(pageIdx);
-  const size = clamp(Math.round(hit.h), 8, 48);
+  const size = clamp(Math.round(hit.fontSize || hit.h), 8, 48);
   openTextEditor(pageIdx, hit.x, hit.y, null, size, {
     noHistory: true,
     singleLine: true,
     initialValue: hit.str,
-    widthPx: Math.max(140, (hit.w + 8) * state.scale),
+    exactSize: true,
+    widthPx: Math.max(80, (hit.w + 6) * state.scale),
     onCancel: () => {
       pg.annotations = pg.annotations.filter((a) => a !== whiteout);
       history.stack.pop(); // nothing changed — drop the entry we pushed
@@ -1732,11 +1854,12 @@ function beginBlankFill(pageIdx, blank) {
   const pg = state.pages[pageIdx];
   if (!pg) return;
   pushHistory();
-  const size = clamp(Math.round(blank.h), 8, 48);
+  const size = clamp(Math.round(blank.h / 1.15), 8, 48);
   openTextEditor(pageIdx, blank.x, blank.y, null, size, {
     noHistory: true,
     singleLine: true,
-    widthPx: Math.max(140, (blank.w + 4) * state.scale),
+    exactSize: true,
+    widthPx: Math.max(80, (blank.w + 4) * state.scale),
     onCancel: () => {
       history.stack.pop(); // nothing changed — drop the entry we pushed
       updateUndoButtons();
@@ -3186,6 +3309,13 @@ els.zoomSlider.addEventListener('input', () => {
 const debouncedZoom = debounce((v) => setScale(v / 100), 120);
 els.btnFitWidth.addEventListener('click', () => setScale(fitScale('width')));
 els.btnFitPage.addEventListener('click', () => setScale(fitScale('page')));
+els.btnSign.addEventListener('click', () => {
+  if (!state.loaded) { toast('Open a PDF first, then tap Sign.'); return; }
+  const pg = state.pages[state.currentPage];
+  state.pendingSigPoint = { page: state.currentPage, x: Math.max(36, pg.w / 2 - 90), y: Math.max(36, pg.h - 150) };
+  openModal('modalSignature');
+  renderSavedSigs();
+});
 els.btnRotateL.addEventListener('click', () => rotatePage(state.currentPage, 'left'));
 els.btnRotateR.addEventListener('click', () => rotatePage(state.currentPage, 'right'));
 els.btnDupPage.addEventListener('click', () => duplicatePage(state.currentPage));
