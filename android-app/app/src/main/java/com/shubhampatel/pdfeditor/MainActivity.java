@@ -80,6 +80,21 @@ public class MainActivity extends Activity {
         });
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
         setContentView(webView);
+        try {
+            // Edge-to-edge: let the app draw into the status-bar area so
+            // there is no black strip at the top.
+            if (Build.VERSION.SDK_INT >= 30) {
+                getWindow().setDecorFitsSystemWindows(false);
+            }
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 28) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                getWindow().setAttributes(lp);
+            }
+        } catch (Exception ignored) { /* full-screen is best-effort */ }
         hideSystemUi();
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
