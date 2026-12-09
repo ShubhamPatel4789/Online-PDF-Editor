@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="Free online PDF editor — annotate, draw, sign, merge, split and export PDFs. Your files never leave your device.">
 <title>PDF Editor — Edit PDFs in your browser</title>
-<link rel="stylesheet" href="css/style.css?v=1.4">
+<link rel="stylesheet" href="css/style.css?v=1.5">
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 </head>
@@ -16,7 +16,7 @@
   <div class="brand" title="PDF Editor">
     <span class="brand-mark" aria-hidden="true">✎</span>
     <span class="brand-name">PDF Editor</span>
-    <span class="app-version" title="PDF Editor version">v1.4</span>
+    <span class="app-version" title="PDF Editor version">v1.5</span>
     <span id="docName" class="doc-name" title="No document open">No file open</span>
     <span id="dirtyDot" class="dirty-dot hidden" title="Unsaved changes">●</span>
   </div>
@@ -292,6 +292,17 @@
     </div>
     <div id="savedSigs" class="saved-sigs"></div>
     <p class="hint">Click a saved signature to place it, or draw a new one. Placed signatures can be moved and resized like images.</p>
+    <hr>
+    <h2>Digital signature (certificate)</h2>
+    <p class="hint">Cryptographically signs the downloaded PDF so later changes are detectable. Use your own .p12/.pfx certificate, or generate a self-signed certificate in your browser. A self-signed signature is tamper-evident but not backed by a trusted authority. Your certificate and password never leave this device.</p>
+    <label>Signer name <input type="text" id="digiName" autocomplete="name" placeholder="Your full name"></label>
+    <label>Email (optional) <input type="text" id="digiEmail" autocomplete="email" placeholder="you@example.com"></label>
+    <label>Reason (optional) <input type="text" id="digiReason" placeholder="I approve this document"></label>
+    <label>Certificate file (.p12 / .pfx, optional) <input type="file" id="p12File" accept=".p12,.pfx,application/x-pkcs12"></label>
+    <label>Certificate password (if using a file) <input type="password" id="p12Password" autocomplete="current-password"></label>
+    <div class="modal-actions">
+      <button id="btnDigitalSign" class="btn primary">Digitally sign &amp; download</button>
+    </div>
   </div>
 
   <!-- Page numbers -->
@@ -458,6 +469,6 @@
 
 <div id="toast" class="toast hidden" role="status"></div>
 
-<script src="js/app.js?v=1.4"></script>
+<script src="js/app.js?v=1.5"></script>
 </body>
 </html>

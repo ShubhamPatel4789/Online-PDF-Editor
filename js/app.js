@@ -9,7 +9,7 @@
 
 /* Version marker — visible in the header and on window, so the deployed
    copy can be verified after upload. */
-window.__PDF_EDITOR_VERSION = '1.4';
+window.__PDF_EDITOR_VERSION = '1.5';
 
 /* ---------------- 0. Library setup ---------------- */
 if (typeof pdfjsLib === 'undefined') {
@@ -22,7 +22,7 @@ if (typeof PDFLib === 'undefined') {
 }
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
-const { PDFDocument, StandardFonts, rgb, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFName, PDFString } = PDFLib;
+const { PDFDocument, StandardFonts, rgb, degrees, PDFTextField, PDFCheckBox, PDFDropdown, PDFName, PDFString, PDFHexString, PDFNumber } = PDFLib;
 
 /* ---------------- 1. DOM refs ---------------- */
 const $ = (id) => document.getElementById(id);
@@ -49,7 +49,7 @@ const els = {
   btnRotateL: $('btnRotateL'), btnRotateR: $('btnRotateR'), btnDupPage: $('btnDupPage'), btnDelPage: $('btnDelPage'),
   btnMerge2: $('btnMerge2'), btnSplit2: $('btnSplit2'), btnPageNum2: $('btnPageNum2'), btnWatermark2: $('btnWatermark2'),
   modalBackdrop: $('modalBackdrop'), toast: $('toast'),
-  sigPad: $('sigPad'), savedSigs: $('savedSigs'),
+  sigPad: $('sigPad'), savedSigs: $('savedSigs'), digiName: $('digiName'), digiEmail: $('digiEmail'), digiReason: $('digiReason'), p12File: $('p12File'), p12Password: $('p12Password'), btnDigitalSign: $('btnDigitalSign'),
   hintText: $('hintText'), draftStatus: $('draftStatus'),
   sigBanner: $('sigBanner'), btnSigBannerClose: $('btnSigBannerClose'),
   findBar: $('findBar'), findInput: $('findInput'), findCount: $('findCount'),
@@ -1591,13 +1591,24 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
   // Replacement/blank editors match the PDF text size exactly. The old
   // 16px minimum made the editor much larger than the underlying text at
   // fit-width zoom, so it wrapped and overlapped neighbouring lines.
-  ta.style.fontSize = (opts.exactSize ? Math.max(8, size * state.scale) : Math.max(16, size * state.scale)) + 'px';
-  ta.style.color = ann ? ann.color : state.settings.color;
+  let editorFontPx = opts.exactSize ? size * state.scale : Math.max(16, size * state.scale);
+  if (opts.exactSize && ta.value) {
+    // Fit the existing line on ONE line: shrink slightly if the measured
+    // text is wider than the box instead of wrapping over the next row.
+    const meas = document.createElement('canvas').getContext('2d');
+    meas.font = editorFontPx + 'px Helvetica, Arial, sans-serif';
+    const textW = meas.measureText(ta.value).width;
+    const boxW = opts.widthPx || Math.max(140, 220 * state.scale);
+    if (textW > boxW - 8) editorFontPx *= (boxW - 8) / textW;
+  }
+  ta.style.fontSize = editorFontPx + 'px';
+  ta.style.color = ann ? ann.color : (opts.color || state.settings.color);
+  if (opts.singleLine) { ta.wrap = 'off'; ta.rows = 1; ta.style.whiteSpace = 'pre'; ta.style.overflowX = 'auto'; }
   ta.style.fontWeight = (ann ? ann.bold : state.settings.bold) ? 'bold' : 'normal';
   ta.style.fontStyle = (ann ? ann.italic : state.settings.italic) ? 'italic' : 'normal';
   ta.style.width = (opts.widthPx || Math.max(140, 220 * state.scale)) + 'px';
   ta.style.height = (opts.exactSize
-    ? Math.max(24, size * 1.18 * state.scale)
+    ? Math.max(18, size * 1.18 * state.scale)
     : Math.max(36, size * 1.4 * state.scale)) + 'px';
   ta.placeholder = 'Type here…';
   ta.setAttribute('aria-label', 'Edit text');
@@ -1645,7 +1656,7 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
     } else {
       const newAnn = {
         id: uid(), type: 'text', x: ax, y: ay, size,
-        color: state.settings.color,
+        color: opts.color || state.settings.color,
         bold: state.settings.bold, italic: state.settings.italic,
         content, lines: content.split('\n'),
       };
@@ -1668,6 +1679,7 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
     }
   });
   ta.addEventListener('input', () => {
+    if (opts.singleLine) return; // never grow over the next row
     ta.style.height = 'auto';
     ta.style.height = Math.max(36, ta.scrollHeight) + 'px';
   });
@@ -1835,6 +1847,7 @@ function beginTextReplacement(pageIdx, hit) {
     singleLine: true,
     initialValue: hit.str,
     exactSize: true,
+    color: '#000000',
     widthPx: Math.max(80, (hit.w + 6) * state.scale),
     onCancel: () => {
       pg.annotations = pg.annotations.filter((a) => a !== whiteout);
@@ -1853,20 +1866,30 @@ function beginTextReplacement(pageIdx, hit) {
 function beginBlankFill(pageIdx, blank) {
   const pg = state.pages[pageIdx];
   if (!pg) return;
+  const wasDirty = state.dirty;
   pushHistory();
+  // Cover only the dotted/underscore run, not the label before it.
+  const whiteout = { id: uid(), type: 'whiteout', x: blank.x - 2, y: blank.y - 2, w: blank.w + 4, h: blank.h + 4 };
+  pg.annotations.push(whiteout);
+  setDirty(true);
+  drawOverlay(pageIdx);
   const size = clamp(Math.round(blank.h / 1.15), 8, 48);
+  const restore = () => {
+    pg.annotations = pg.annotations.filter((a) => a !== whiteout);
+    history.stack.pop();
+    updateUndoButtons();
+    setDirty(wasDirty);
+    scheduleDraftSave();
+    drawOverlay(pageIdx);
+  };
   openTextEditor(pageIdx, blank.x, blank.y, null, size, {
     noHistory: true,
     singleLine: true,
     exactSize: true,
+    color: '#000000',
     widthPx: Math.max(80, (blank.w + 4) * state.scale),
-    onCancel: () => {
-      history.stack.pop(); // nothing changed — drop the entry we pushed
-      updateUndoButtons();
-    },
-    onCommit: (content) => {
-      if (!content.trim()) { history.stack.pop(); updateUndoButtons(); }
-    },
+    onCancel: restore,
+    onCommit: (content) => { if (!content.trim()) restore(); },
   });
   toast('Type to fill in this blank, then Done.');
 }
@@ -1882,10 +1905,12 @@ function handleTap(t) {
   if (!pg || pg.blank) return;
   const key = pg.source + ':' + pg.srcIndex;
   const lookup = (items) => {
-    const hit = findTextItemInItems(items, t.ax, t.ay);
-    if (hit) { beginTextReplacement(t.page, hit); return; }
+    // Dotted blank first: the dots are often part of the same text item as
+    // the label, and tapping them must fill only the blank.
     const blank = findBlankInItems(items, t.ax, t.ay);
-    if (blank) beginBlankFill(t.page, blank);
+    if (blank) { beginBlankFill(t.page, blank); return; }
+    const hit = findTextItemInItems(items, t.ax, t.ay);
+    if (hit) beginTextReplacement(t.page, hit);
   };
   if (textContentCache.has(key)) {
     lookup(normalizeTextItems(textContentCache.get(key), pg.h));
@@ -1903,10 +1928,10 @@ async function openEditTextAt(pageIdx, ax, ay) {
   const pg = state.pages[pageIdx];
   if (!pg) return;
   if (pg.blank) { openTextEditor(pageIdx, ax, ay, null); return; }
-  const hit = await findTextItemAt(pageIdx, ax, ay);
-  if (hit) { beginTextReplacement(pageIdx, hit); return; }
   const blank = await findBlankAt(pageIdx, ax, ay);
   if (blank) { beginBlankFill(pageIdx, blank); return; }
+  const hit = await findTextItemAt(pageIdx, ax, ay);
+  if (hit) { beginTextReplacement(pageIdx, hit); return; }
   openTextEditor(pageIdx, ax, ay, null);
 }
 
@@ -3034,6 +3059,7 @@ function initSigPad() {
     placeSignature(pad.toDataURL('image/png'));
   });
   $('btnSigCancel').addEventListener('click', closeModal);
+  els.btnDigitalSign.addEventListener('click', digitalSignAndDownload);
 }
 function renderSavedSigs() {
   els.savedSigs.innerHTML = '';
@@ -3069,6 +3095,188 @@ function placeSignature(dataUrl) {
     toast('Signature placed — drag to move, drag a corner to resize.');
   };
   img.src = dataUrl;
+}
+
+/* ---------------- Digital (certificate) signature ----------------
+   Real PKCS#7 detached signature embedded in the PDF (/Sig field,
+   /ByteRange + /Contents), created entirely in the browser with
+   node-forge (loaded on demand). Self-signed or user .p12/.pfx. */
+let forgeLoadPromise = null;
+function loadForge() {
+  if (window.forge) return Promise.resolve(window.forge);
+  if (!forgeLoadPromise) {
+    forgeLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/node-forge@1.3.1/dist/forge.min.js';
+      script.onload = () => resolve(window.forge);
+      script.onerror = () => reject(new Error('Could not load the signing library. Check your connection.'));
+      document.head.appendChild(script);
+    });
+  }
+  return forgeLoadPromise;
+}
+function bytesToBinary(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    out += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return out;
+}
+function makeSelfSignedCert(forge, name, email) {
+  const keys = forge.pki.rsa.generateKeyPair(2048);
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = keys.publicKey;
+  cert.serialNumber = '01' + forge.util.bytesToHex(forge.random.getBytesSync(8));
+  cert.validity.notBefore = new Date(Date.now() - 60000);
+  cert.validity.notAfter = new Date(Date.now() + 5 * 365 * 24 * 3600 * 1000);
+  const attrs = [{ name: 'commonName', value: name }];
+  if (email) attrs.push({ name: 'emailAddress', value: email });
+  cert.setSubject(attrs);
+  cert.setIssuer(attrs);
+  cert.setExtensions([
+    { name: 'basicConstraints', cA: false },
+    { name: 'keyUsage', digitalSignature: true, nonRepudiation: true },
+    { name: 'extKeyUsage', emailProtection: true },
+  ]);
+  cert.sign(keys.privateKey, forge.md.sha256.create());
+  return { cert, key: keys.privateKey };
+}
+async function certFromP12(forge, file, password) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const asn1 = forge.asn1.fromDer(forge.util.createBuffer(bytesToBinary(bytes)));
+  const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, password || '');
+  const certBags = p12.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] || [];
+  const keyBags = p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[forge.pki.oids.pkcs8ShroudedKeyBag] || [];
+  if (!certBags.length || !keyBags.length) throw new Error('No certificate/key pair found in that .p12 file.');
+  return { cert: certBags[0].cert, key: keyBags[0].key };
+}
+/* Add a /Sig placeholder to exported bytes, then fill it with PKCS#7. */
+async function signPdfBytes(forge, pdfBytes, cert, key, name, reason) {
+  const doc = await PDFDocument.load(pdfBytes);
+  const page = doc.getPage(doc.getPageCount() - 1);
+  const { width, height } = page.getSize();
+  const rect = [Math.max(36, width - 256), 36, Math.max(216, width - 36), 86];
+  const ctx = doc.context;
+  const placeholderHex = '0'.repeat(32768);
+  const sigDict = ctx.obj({
+    Type: PDFName.of('Sig'),
+    Filter: PDFName.of('Adobe.PPKLite'),
+    SubFilter: PDFName.of('adbe.pkcs7.detached'),
+    ByteRange: [PDFNumber.of(0), PDFNumber.of(1000000000), PDFNumber.of(1000000000), PDFNumber.of(1000000000)],
+    Contents: PDFHexString.of(placeholderHex),
+    Name: PDFString.of(name),
+    Reason: PDFString.of(reason || 'Digitally signed'),
+    M: PDFString.of(pdfDateString(new Date())),
+  });
+  const sigRef = ctx.register(sigDict);
+  const widget = ctx.obj({
+    Type: PDFName.of('Annot'), Subtype: PDFName.of('Widget'),
+    FT: PDFName.of('Sig'), Rect: rect, P: page.ref, F: 4,
+    V: sigRef, T: PDFString.of('DigitalSignature'),
+  });
+  const widgetRef = ctx.register(widget);
+  const annots = page.node.Annots();
+  if (annots) annots.push(widgetRef);
+  else page.node.set(PDFName.of('Annots'), ctx.obj([widgetRef]));
+  let acroForm = null;
+  try { acroForm = ctx.lookup(doc.catalog.get(PDFName.of('AcroForm'))); } catch (_) { /* none */ }
+  if (!acroForm) {
+    acroForm = ctx.obj({ Fields: [widgetRef], SigFlags: 3 });
+    doc.catalog.set(PDFName.of('AcroForm'), ctx.register(acroForm));
+  } else {
+    const fields = acroForm.get(PDFName.of('Fields'));
+    const arr = fields ? ctx.lookup(fields) : null;
+    if (arr && typeof arr.push === 'function') arr.push(widgetRef);
+    else acroForm.set(PDFName.of('Fields'), ctx.obj([widgetRef]));
+    acroForm.set(PDFName.of('SigFlags'), PDFNumber.of(3));
+  }
+  let bytes = await doc.save({ useObjectStreams: false });
+  const text = bytesToBinary(bytes);
+  const contentsMatch = /\/Contents\s*<0{1000,}>/.exec(text);
+  const rangeMatch = /\/ByteRange\s*\[\s*0\s+1000000000\s+1000000000\s+1000000000\s*\]/.exec(text);
+  if (!contentsMatch || !rangeMatch) throw new Error('Could not prepare the signature placeholder.');
+  const hexStart = contentsMatch.index + contentsMatch[0].indexOf('<') + 1;
+  const hexEnd = hexStart + placeholderHex.length;
+  const byteRange = [0, hexStart - 1, hexEnd + 1, bytes.length - (hexEnd + 1)];
+  const rangeText = '/ByteRange [' + byteRange.map((n) => String(n).padEnd(10, ' ')).join(' ') + ']';
+  const paddedRange = rangeText.padEnd(rangeMatch[0].length, ' ');
+  if (paddedRange.length !== rangeMatch[0].length) throw new Error('Signature byte range overflow.');
+  bytes = bytes.slice();
+  for (let i = 0; i < paddedRange.length; i++) bytes[rangeMatch.index + i] = paddedRange.charCodeAt(i);
+  const signed = new Uint8Array(byteRange[1] + byteRange[3]);
+  signed.set(bytes.subarray(0, byteRange[1]), 0);
+  signed.set(bytes.subarray(byteRange[2]), byteRange[1]);
+  const p7 = forge.pkcs7.createSignedData();
+  p7.content = forge.util.createBuffer(bytesToBinary(signed));
+  p7.addCertificate(cert);
+  p7.addSigner({
+    key, certificate: cert,
+    digestAlgorithm: forge.pki.oids.sha256,
+    authenticatedAttributes: [
+      { type: forge.pki.oids.contentType, value: forge.pki.oids.data },
+      { type: forge.pki.oids.signingTime, value: new Date() },
+      { type: forge.pki.oids.messageDigest },
+    ],
+  });
+  p7.sign({ detached: true });
+  const der = forge.asn1.toDer(p7.toAsn1()).getBytes();
+  const hex = forge.util.bytesToHex(der);
+  if (hex.length > placeholderHex.length) throw new Error('Signature is too large for the placeholder.');
+  const paddedHex = hex.padEnd(placeholderHex.length, '0');
+  for (let i = 0; i < paddedHex.length; i++) bytes[hexStart + i] = paddedHex.charCodeAt(i);
+  return bytes;
+}
+function pdfDateString(d) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `D:${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+}
+async function digitalSignAndDownload() {
+  if (!state.loaded) { toast('Open a PDF first.'); return; }
+  const name = els.digiName.value.trim();
+  const email = els.digiEmail.value.trim();
+  const reason = els.digiReason.value.trim();
+  const p12 = els.p12File.files && els.p12File.files[0];
+  if (!p12 && !name) { toast('Enter your name for the self-signed certificate.'); els.digiName.focus(); return; }
+  const btn = els.btnDigitalSign;
+  btn.disabled = true;
+  btn.textContent = 'Signing…';
+  let appearance = null, appearancePage = null;
+  try {
+    const forge = await loadForge();
+    const identity = p12
+      ? await certFromP12(forge, p12, els.p12Password.value)
+      : makeSelfSignedCert(forge, name, email);
+    const signerName = name || 'Digital signer';
+    // Visible appearance on the current page (temporary annotation).
+    appearancePage = state.pages[state.currentPage];
+    const pt = state.pendingSigPoint || { page: state.currentPage, x: 60, y: Math.max(36, appearancePage.h - 150) };
+    appearancePage = state.pages[pt.page];
+    appearance = {
+      id: uid(), type: 'text', x: pt.x, y: pt.y, size: 10, color: '#111111',
+      bold: false, italic: false,
+      content: `Digitally signed by ${signerName}\n${new Date().toLocaleString()}`,
+      lines: [`Digitally signed by ${signerName}`, new Date().toLocaleString()],
+      w: 220, h: 25,
+    };
+    appearancePage.annotations.push(appearance);
+    const doc = await buildPdfDoc(state.pages.map((_, i) => i));
+    const unsigned = await doc.save({ useObjectStreams: false });
+    const signed = await signPdfBytes(forge, unsigned, identity.cert, identity.key, signerName, reason);
+    const base = state.fileName.replace(/\.pdf$/i, '') || 'document';
+    downloadBlob(new Blob([signed], { type: 'application/pdf' }), base + '-signed.pdf');
+    closeModal();
+    toast('Digitally signed PDF downloaded.');
+  } catch (err) {
+    console.error(err);
+    toast('Digital signing failed: ' + (err && err.message ? err.message : err));
+  } finally {
+    if (appearance && appearancePage) {
+      appearancePage.annotations = appearancePage.annotations.filter((a) => a !== appearance);
+      drawOverlay(state.pages.indexOf(appearancePage));
+    }
+    btn.disabled = false;
+    btn.textContent = 'Digitally sign & download';
+  }
 }
 
 /* Image upload */

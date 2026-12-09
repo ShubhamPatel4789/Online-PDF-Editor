@@ -1,6 +1,6 @@
 # PDF Editor
 
-**Version 1.4** — tap-to-edit alignment fix, two-finger pinch zoom on mobile, and a clearly labelled **✍ Sign** button. In Select mode, tap any rendered text to edit it, or tap an empty dotted blank line to fill it in.
+**Version 1.5** — one-line tap-to-edit without wrapping over the next row, dotted blanks fill only the blank, two-finger pinch zoom, labelled **✍ Sign** button, and certificate-based digital signing (self-signed or .p12/.pfx, PKCS#7 detached, entirely in-browser). In Select mode, tap any rendered text to edit it, or tap an empty dotted blank line to fill it in.
 
 A free, static, single-page PDF editor that runs entirely in the browser. Open a PDF, add text, draw, highlight, sign, insert images, rearrange pages, merge and split files — then download the edited PDF.
 

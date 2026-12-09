@@ -518,7 +518,7 @@ body[data-theme="dark"] .sig-banner { background: #453512; color: #fcd34d; borde
 .text-editor-wrap { position: absolute; z-index: 7; }
 .text-editor-wrap .text-input { position: static; }
 .text-editor-actions { display: flex; gap: 6px; margin-top: 4px; }
-.text-editor-actions .btn { min-height: 44px; flex: 1; }
+.text-editor-actions .btn { min-height: 38px; flex: 1; }
 
 /* Thumbnail "more" button */
 .thumb-more { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font-size: 14px; line-height: 1; cursor: pointer; display: none; z-index: 3; }
@@ -549,3 +549,5 @@ body[data-theme="dark"] .sig-banner { background: #453512; color: #fcd34d; borde
 #mobileBar .tool-btn.sign-tool { min-width: 72px; font-size: 14px; }
 .viewer { touch-action: pan-x pan-y; overscroll-behavior: contain; }
 .text-editor-wrap .text-input { line-height: 1.05; }
+
+.text-editor-wrap .text-input { white-space: pre; }
