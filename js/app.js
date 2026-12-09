@@ -364,7 +364,7 @@ async function openPdfFile(file) {
     const pages = await loadPdfBytes(bytes, file.name);
     state.pages = pages;
     state.fileName = file.name;
-    state.loaded = true;
+    state.loaded = true; document.body.classList.add('doc-loaded');
     history.stack = []; history.redoStack = [];
     state.currentPage = 0;
     renderedPages.clear();
@@ -2093,9 +2093,9 @@ function renderFormFields(idx) {
   for (const f of fields) {
     const [sx, sy] = aToScreen(pg, f.x, f.y);
     const [ex, ey] = aToScreen(pg, f.x + f.w, f.y + f.h);
-    // Keep inputs tappable on phones: at least 26 px tall, and a font of at
-    // least 16 px so iOS doesn't zoom in when the keyboard opens.
-    const w = Math.max(24, Math.abs(ex - sx)), h = Math.max(26, Math.abs(ey - sy));
+    // Exact field size, invisible until focused: the page must look like
+    // the normal PDF, not a grid of highlighted boxes.
+    const w = Math.abs(ex - sx), h = Math.abs(ey - sy);
     const onChange = (value) => {
       state.formValues[f.name] = value;
       setDirty(true);
@@ -2128,9 +2128,9 @@ function renderFormFields(idx) {
       inp.type = 'text'; inp.className = 'form-field';
       inp.style.left = sx + 'px'; inp.style.top = sy + 'px';
       inp.style.width = w + 'px'; inp.style.height = h + 'px';
-      inp.style.fontSize = Math.max(16, h * 0.7) + 'px';
+      inp.style.fontSize = Math.max(6, h * 0.62) + 'px';
       inp.value = state.formValues[f.name] ?? f.value ?? '';
-      inp.title = f.name; inp.placeholder = f.name;
+      inp.title = f.name; inp.placeholder = '';
       inp.setAttribute('aria-label', 'Form field ' + f.name);
       // Save on every keystroke too, so a draft or an immediate Download
       // never misses a value that hasn't blurred yet.

@@ -643,3 +643,24 @@ body { position: fixed; inset: 0; }
 .viewer { flex: 1 1 auto; min-height: 0; }
 .text-editor-actions.above { position: absolute; left: 0; bottom: calc(100% + 4px); margin-top: 0; width: 100%; }
 .text-editor-actions .btn { box-shadow: var(--shadow); }
+
+/* Form fields: invisible in normal viewing, shown only while editing */
+.form-field { background: transparent; border: none; border-radius: 2px; padding: 0 2px; color: #111; }
+.form-field::placeholder { color: transparent; }
+.form-field:focus { outline: 2px solid var(--accent); background: rgba(255,255,255,.96); }
+.form-check { opacity: .85; }
+
+/* Full-screen viewing on phones: slim chrome, PDF gets the screen */
+@media (max-width: 767px) {
+  :root { --topbar-h: 48px; }
+  body.doc-loaded #hintBar { display: none; }
+  #topbar { min-height: 48px; }
+  .brand-mark { width: 30px; height: 30px; }
+  #btnOpen, #btnDownload, #btnMenu, #btnHelp, #btnTheme { min-height: 38px; }
+  .sig-banner { padding: 6px 10px; font-size: 12.5px; line-height: 1.3; }
+  .page-bar { flex-wrap: nowrap; overflow-x: auto; padding: 4px 6px; gap: 4px; scrollbar-width: none; }
+  .page-bar .btn, .page-bar .icon-btn { min-height: 38px; min-width: 38px; padding: 4px 8px; }
+  #zoomSlider { flex: 0 0 84px; }
+  .viewer { padding: 6px 2px 18px; }
+  .pages { gap: 10px; }
+}
