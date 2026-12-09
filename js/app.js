@@ -1599,7 +1599,7 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
     meas.font = editorFontPx + 'px Helvetica, Arial, sans-serif';
     const textW = meas.measureText(ta.value).width;
     const boxW = opts.widthPx || Math.max(140, 220 * state.scale);
-    if (textW > boxW - 8) editorFontPx *= (boxW - 8) / textW;
+    if (textW > boxW - 14) editorFontPx *= (boxW - 14) / textW;
   }
   ta.style.fontSize = editorFontPx + 'px';
   ta.style.color = ann ? ann.color : (opts.color || state.settings.color);
@@ -1628,6 +1628,8 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
   wrap.appendChild(actions);
   el.appendChild(wrap);
   ta.focus();
+  try { ta.setSelectionRange(0, 0); } catch (_) { /* ignore */ }
+  ta.scrollLeft = 0; ta.scrollTop = 0;
 
   let done = false;
   const commit = (save) => {
@@ -1768,11 +1770,16 @@ function findBlankInItems(items, ax, ay) {
   const cands = [];
   // 1) dotted / underscore runs — whole items, or runs inside longer items
   //    (character positions are estimated by uniform char width).
+  const meas = document.createElement('canvas').getContext('2d');
+  meas.font = '100px Helvetica, Arial, sans-serif';
+  const widthOf = (t) => meas.measureText(t).width || 1;
   for (const it of items) {
     for (const run of blankRunsIn(it.str)) {
-      const n = it.str.length;
-      const rx = it.x + (run.index / n) * it.w;
-      const rw = (run.len / n) * it.w;
+      // Measure prefix/run widths — uniform char width puts the blank too
+      // far left when the label has wide letters and the dots are narrow.
+      const total = widthOf(it.str);
+      const rx = it.x + it.w * (widthOf(it.str.slice(0, run.index)) / total);
+      const rw = it.w * (widthOf(it.str.slice(run.index, run.index + run.len)) / total);
       if (rw < 25) continue;
       cands.push({ x: rx, y: it.y, w: rw, h: it.h, kind: 'dots' });
     }
@@ -3198,8 +3205,8 @@ async function signPdfBytes(forge, pdfBytes, cert, key, name, reason) {
   const hexStart = contentsMatch.index + contentsMatch[0].indexOf('<') + 1;
   const hexEnd = hexStart + placeholderHex.length;
   const byteRange = [0, hexStart - 1, hexEnd + 1, bytes.length - (hexEnd + 1)];
-  const rangeText = '/ByteRange [' + byteRange.map((n) => String(n).padEnd(10, ' ')).join(' ') + ']';
-  const paddedRange = rangeText.padEnd(rangeMatch[0].length, ' ');
+  let rangeIdx = 0;
+  const paddedRange = rangeMatch[0].replace(/1000000000/g, () => String(byteRange[++rangeIdx]).padEnd(10, ' '));
   if (paddedRange.length !== rangeMatch[0].length) throw new Error('Signature byte range overflow.');
   bytes = bytes.slice();
   for (let i = 0; i < paddedRange.length; i++) bytes[rangeMatch.index + i] = paddedRange.charCodeAt(i);
