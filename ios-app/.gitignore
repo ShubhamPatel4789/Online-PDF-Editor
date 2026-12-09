@@ -1,0 +1,5 @@
+WebAssets/
+build/
+*.ipa
+xcuserdata/
+DerivedData/

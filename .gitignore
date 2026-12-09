@@ -1,0 +1,10 @@
+android-app/release.jks
+android-app/build/
+android-app/app/build/
+android-app/app/src/main/assets/www/
+android-app/app/src/main/res/mipmap-*/ic_launcher.png
+ios-app/WebAssets/
+ios-app/build/
+*.jks
+*.keystore
+*.ipa

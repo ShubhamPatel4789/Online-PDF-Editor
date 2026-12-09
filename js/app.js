@@ -181,6 +181,13 @@ async function downloadBlob(blob, filename) {
     window.AndroidBridge.saveFile(filename, blob.type || 'application/pdf', btoa(bin));
     return;
   }
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.saveFile) {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+    window.webkit.messageHandlers.saveFile.postMessage({ filename, mime: blob.type || 'application/pdf', base64: btoa(bin) });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
