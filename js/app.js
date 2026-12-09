@@ -61,7 +61,7 @@ const els = {
   modalLink: $('modalLink'), linkUrl: $('linkUrl'), btnLinkAdd: $('btnLinkAdd'), btnLinkCancel: $('btnLinkCancel'),
   thumbMenu: $('thumbMenu'), thumbRotateL: $('thumbRotateL'), thumbRotateR: $('thumbRotateR'),
   thumbDuplicate: $('thumbDuplicate'), thumbDelete: $('thumbDelete'),
-  btnHelp: $('btnHelp'), printArea: $('printArea'), tooltip: $('tooltip'), menuInstallApp: $('menuInstallApp'), menuFullscreen: $('menuFullscreen'),
+  btnHelp: $('btnHelp'), printArea: $('printArea'), tooltip: $('tooltip'), menuInstallApp: $('menuInstallApp'), menuFullscreen: $('menuFullscreen'), menuTheme: $('menuTheme'),
   btnMobileProps: $('btnMobileProps'), btnMobileUndo: $('btnMobileUndo'), btnMobileRedo: $('btnMobileRedo'),
   btnMobileZoomOut: $('btnMobileZoomOut'), btnMobileZoomIn: $('btnMobileZoomIn'), btnMobileFit: $('btnMobileFit'),
   stampPicker: $('stampPicker'), btnResetCrop: $('btnResetCrop'), formHint: $('formHint'),
@@ -173,7 +173,14 @@ function toast(msg, ms = 3200) {
   toast._t = setTimeout(() => els.toast.classList.add('hidden'), ms);
 }
 
-function downloadBlob(blob, filename) {
+async function downloadBlob(blob, filename) {
+  if (window.AndroidBridge && window.AndroidBridge.saveFile) {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 32768) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 32768));
+    window.AndroidBridge.saveFile(filename, blob.type || 'application/pdf', btoa(bin));
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
@@ -306,9 +313,9 @@ function setTheme(t) {
   els.btnTheme.textContent = t === 'dark' ? '☀️' : '🌙';
   try { localStorage.setItem('pdf-editor-theme', t); } catch (_) { /* storage unavailable */ }
 }
-els.btnTheme.addEventListener('click', () => {
-  setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
-});
+const toggleTheme = () => setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
+els.btnTheme.addEventListener('click', toggleTheme);
+if (els.menuTheme) els.menuTheme.addEventListener('click', () => { els.menu.classList.add('hidden'); toggleTheme(); });
 try {
   const saved = localStorage.getItem('pdf-editor-theme');
   if (saved) setTheme(saved);
@@ -1592,21 +1599,23 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
   // 16px minimum made the editor much larger than the underlying text at
   // fit-width zoom, so it wrapped and overlapped neighbouring lines.
   let editorFontPx = opts.exactSize ? size * state.scale : Math.max(16, size * state.scale);
+  let editorWidthPx = opts.widthPx || Math.max(140, 220 * state.scale);
   if (opts.exactSize && ta.value) {
-    // Fit the existing line on ONE line: shrink slightly if the measured
-    // text is wider than the box instead of wrapping over the next row.
+    // Show the WHOLE line: widen the box to the measured text (up to the
+    // page edge), then shrink the font only if it still would not fit.
     const meas = document.createElement('canvas').getContext('2d');
     meas.font = editorFontPx + 'px Helvetica, Arial, sans-serif';
     const textW = meas.measureText(ta.value).width;
-    const boxW = opts.widthPx || Math.max(140, 220 * state.scale);
-    if (textW > boxW - 14) editorFontPx *= (boxW - 14) / textW;
+    const maxW = Math.max(80, el.clientWidth - sx - 4);
+    editorWidthPx = Math.min(maxW, Math.max(editorWidthPx, textW + 20));
+    if (textW > editorWidthPx - 20) editorFontPx *= (editorWidthPx - 20) / textW;
   }
   ta.style.fontSize = editorFontPx + 'px';
   ta.style.color = ann ? ann.color : (opts.color || state.settings.color);
   if (opts.singleLine) { ta.wrap = 'off'; ta.rows = 1; ta.style.whiteSpace = 'pre'; ta.style.overflowX = 'auto'; }
   ta.style.fontWeight = (ann ? ann.bold : state.settings.bold) ? 'bold' : 'normal';
   ta.style.fontStyle = (ann ? ann.italic : state.settings.italic) ? 'italic' : 'normal';
-  ta.style.width = (opts.widthPx || Math.max(140, 220 * state.scale)) + 'px';
+  ta.style.width = editorWidthPx + 'px';
   ta.style.height = (opts.exactSize
     ? Math.max(18, size * 1.18 * state.scale)
     : Math.max(36, size * 1.4 * state.scale)) + 'px';
@@ -1622,6 +1631,7 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {
   cancelBtn.type = 'button';
   cancelBtn.className = 'btn';
   cancelBtn.textContent = 'Cancel';
+  if (sy > 46) actions.classList.add('above');
   actions.appendChild(doneBtn);
   actions.appendChild(cancelBtn);
   wrap.appendChild(ta);
@@ -1781,7 +1791,7 @@ function findBlankInItems(items, ax, ay) {
       const rx = it.x + it.w * (widthOf(it.str.slice(0, run.index)) / total);
       const rw = it.w * (widthOf(it.str.slice(run.index, run.index + run.len)) / total);
       if (rw < 25) continue;
-      cands.push({ x: rx, y: it.y, w: rw, h: it.h, kind: 'dots' });
+      cands.push({ x: rx + 3, y: it.y, w: Math.max(20, rw - 3), h: it.h, kind: 'dots' });
     }
   }
   // 2) wide gaps (>= 60 pt) between consecutive items on the same text line.

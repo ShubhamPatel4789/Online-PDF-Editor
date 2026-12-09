@@ -641,3 +641,5 @@ body { position: fixed; inset: 0; }
   #layout { height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top)); }
 }
 .viewer { flex: 1 1 auto; min-height: 0; }
+.text-editor-actions.above { position: absolute; left: 0; bottom: calc(100% + 4px); margin-top: 0; width: 100%; }
+.text-editor-actions .btn { box-shadow: var(--shadow); }
