@@ -1,5 +1,7 @@
 # PDF Editor
 
+**Version 1.3** — tap-to-edit: in Select mode, tap any rendered text to edit it, or tap an empty dotted blank line to fill it in. No tool switching needed.
+
 A free, static, single-page PDF editor that runs entirely in the browser. Open a PDF, add text, draw, highlight, sign, insert images, rearrange pages, merge and split files — then download the edited PDF.
 
 **Live demo:** enable GitHub Pages on this repo (Settings → Pages → Deploy from branch → `main` / root) and open `https://<username>.github.io/<repo>/`.
@@ -18,7 +20,7 @@ Your files never leave your device. There is no server and no upload: PDFs are o
 ### Annotate (toolbar, one tool at a time)
 | Tool | What it does |
 |---|---|
-| Select / Pan | Click an annotation to select it; drag to move; corner handles to resize; Delete key removes it |
+| Select / Pan | **Tap any text to edit it, or tap a dotted blank to fill it in** — the text is covered with white and a keyboard opens on mobile (Done / Enter saves, Cancel / Esc restores the original, one undo step). Click an annotation to select it; drag to move; corner handles to resize; Delete key removes it |
 | Text | Click to place an editable text box; font size, colour, bold/italic in the properties panel |
 | Draw | Freehand pen (colour + width) |
 | Highlight | Transparent yellow / green / pink / blue / orange |
@@ -27,12 +29,12 @@ Your files never leave your device. There is no server and no upload: PDFs are o
 | Signature | Draw on the signature pad; saved signatures are kept in the browser; click to place, drag to move/resize |
 | Whiteout | Drag a white rectangle over anything to cover it |
 | Eraser | Click an annotation to delete it |
-| Edit text | Click existing text to replace it — covers it with white and opens a text box in one step |
+| Edit text | Click existing text to replace it — covers it with white and opens a text box in one step (same as tapping in Select mode) |
 | Redact | Drag a solid black bar over content (covers it; does not remove the underlying text from the file) |
 | Stamp | Place an Approved / Confidential / Draft / Received / date stamp; movable and resizable like other annotations |
 | Crop page | Drag the area to keep; the rest is cut on export (Reset crop in the properties panel) |
 | Add link | Drag a rectangle, enter a URL — the link works in the downloaded PDF |
-| Fill forms | PDFs with AcroForm fields show fillable inputs in Select mode; text fields, checkboxes and dropdowns; values are baked into the downloaded PDF |
+| Fill forms | PDFs with AcroForm fields show fillable inputs in Select mode; text fields, checkboxes and dropdowns; values are baked into the downloaded PDF. Flattened forms (values baked in as plain text, e.g. digitally-signed forms) are filled by tapping the text or the dotted blank instead |
 
 A one-line hint under the toolbar always explains what the active tool does.
 
@@ -95,7 +97,9 @@ README.md         this file
 
 ## Known limits
 
-- **No OCR, and no reflowing of existing PDF text.** The Edit-text tool covers the clicked text with white and lets you type a replacement in one step; Whiteout + retype is the manual equivalent.
+- **No OCR, and no reflowing of existing PDF text.** Tap-to-edit covers the tapped text with white and lets you type a replacement in one step; Whiteout + retype is the manual equivalent. Tap-to-edit reads the page's rendered text, so it works on flattened / signed forms too — but it needs the text to be real text in the file (a scanned image of a page has no text to tap; use Add text on top instead).
+- **Digitally signed documents:** if the opened PDF carries a signature field or e-sign stamp text, a one-line banner says editing may invalidate the signature. The editor never blocks editing — it only warns.
+- **Tap-to-edit limits:** it matches text in the page's unrotated coordinate space, so it is exact on ordinary pages; pages whose source PDF already carries an intrinsic `/Rotate` value may misalign the tap target. A tap is a quick touch with almost no movement — dragging still scrolls the page. Cancelling a replacement restores the original text; committing empty deletes it (whiteout stays).
 - **Redact covers content; it does not remove it.** The black bar is drawn over the content in the exported PDF, but the underlying text is still in the file. Do not use it for legally sensitive redaction.
 - **Form filling:** text fields, checkboxes and dropdowns on the original document's pages can be filled in and are baked into the downloaded PDF. Radio groups and buttons are not supported, and fields on pages whose source PDF already carries an intrinsic `/Rotate` value are skipped. Fields on pages merged in from *other* PDFs are best-effort and may be lost, because pdf-lib does not carry document-level AcroForm definitions across when pages are copied between documents. (Text you add yourself is always preserved.)
 - **Annotations on rotated pages:** annotations rotate with the page when you rotate it in the editor. Pages whose source PDF already carries an intrinsic `/Rotate` value are handled on export (positions and text orientation are mapped), but very unusual rotations combined with user rotation are less tested.

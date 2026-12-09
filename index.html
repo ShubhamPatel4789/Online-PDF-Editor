@@ -16,6 +16,7 @@
   <div class="brand" title="PDF Editor">
     <span class="brand-mark" aria-hidden="true">✎</span>
     <span class="brand-name">PDF Editor</span>
+    <span class="app-version" title="PDF Editor version">v1.3</span>
     <span id="docName" class="doc-name" title="No document open">No file open</span>
     <span id="dirtyDot" class="dirty-dot hidden" title="Unsaved changes">●</span>
   </div>
@@ -55,6 +56,12 @@
 <div id="hintBar" role="status">
   <span id="hintText">Open a PDF to start editing.</span>
   <span id="draftStatus" class="draft-status"></span>
+</div>
+
+<!-- Signed-document notice (shown when the opened PDF carries a digital signature) -->
+<div id="sigBanner" class="sig-banner hidden" role="status">
+  <span>⚠️ This document is digitally signed — editing it may invalidate the signature.</span>
+  <button id="btnSigBannerClose" class="btn icon-btn small" title="Dismiss" aria-label="Dismiss signed-document notice">×</button>
 </div>
 
 <!-- ======================= MENU (dropdown) ======================= -->
@@ -140,7 +147,7 @@
         </div>
         <ul class="feature-list">
           <li>✍️ Add text, draw, highlight, shapes &amp; arrows</li>
-          <li>✐ Edit existing text in one click</li>
+          <li>✐ Tap any text to edit it, tap a dotted blank to fill it in</li>
           <li>🖊️ Sign documents with a drawn signature</li>
           <li>🖼️ Insert images &amp; white out anything</li>
           <li>⬛ Redact, stamp &amp; add links</li>
@@ -152,7 +159,7 @@
           <li>↩️ Full undo / redo, autosaved drafts</li>
           <li>📱 Mobile &amp; laptop friendly</li>
         </ul>
-        <p class="empty-note">Tip: existing PDF text can't be reflowed — cover it with Whiteout, then type over it.</p>
+        <p class="empty-note">Tip: tap any text in the PDF to edit it, or tap a dotted blank line to fill it in — no tool switching needed.</p>
       </div>
       <!-- Pages are rendered here -->
       <div id="pages" class="pages"></div>
@@ -192,7 +199,7 @@
         <label>Fill opacity <input type="range" id="propFillOpacity" min="10" max="100" value="100"> <span id="propFillOpacityVal">100%</span></label>
       </section>
       <section class="prop-group" data-for="select">
-        <p class="hint">Click an annotation to select it. Drag to move, drag a corner handle to resize, Delete key to remove.</p>
+        <p class="hint">Tap any text to edit it, or tap a dotted blank to fill it in. Click an annotation to select it; drag to move, drag a corner handle to resize, Delete key to remove.</p>
         <p class="hint hidden" id="formHint">This PDF has form fields — click a field to fill it in. Filled values are saved into the downloaded PDF.</p>
         <button id="btnDeleteSelection" class="btn danger" disabled>Delete selection</button>
       </section>
@@ -387,6 +394,7 @@
       <tr><td>← / →</td><td>Previous / next page</td></tr>
       <tr><td>V / T / D / H / R / E / L / A / I / S / W / X</td><td>Tools: Select, Text, Draw, Highlight, Rectangle, Ellipse, Line, Arrow, Image, Signature, Whiteout, Eraser</td></tr>
       <tr><td>G / K / M / C / N</td><td>Tools: Edit text, Redact, Stamp, Crop page, Add link</td></tr>
+      <tr><td>Tap (Select mode)</td><td>Edit the text — or fill the dotted blank — under your tap. No tool switching needed.</td></tr>
       <tr><td>Ctrl/⌘ + F</td><td>Find text in document</td></tr>
       <tr><td>Ctrl/⌘ + P</td><td>Print (renders all pages first)</td></tr>
       <tr><td>Esc</td><td>Deselect / close dialog</td></tr>

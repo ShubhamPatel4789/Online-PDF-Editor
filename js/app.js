@@ -7,6 +7,10 @@
    ============================================================ */
 'use strict';
 
+/* Version marker — visible in the header and on window, so the deployed
+   copy can be verified after upload. */
+window.__PDF_EDITOR_VERSION = '1.3';
+
 /* ---------------- 0. Library setup ---------------- */
 if (typeof pdfjsLib === 'undefined') {
   alert('pdf.js failed to load from the CDN. Check your connection and reload.');
@@ -47,6 +51,7 @@ const els = {
   modalBackdrop: $('modalBackdrop'), toast: $('toast'),
   sigPad: $('sigPad'), savedSigs: $('savedSigs'),
   hintText: $('hintText'), draftStatus: $('draftStatus'),
+  sigBanner: $('sigBanner'), btnSigBannerClose: $('btnSigBannerClose'),
   findBar: $('findBar'), findInput: $('findInput'), findCount: $('findCount'),
   btnFind: $('btnFind'), btnFindPrev: $('btnFindPrev'), btnFindNext: $('btnFindNext'), btnFindClose: $('btnFindClose'),
   loadingOverlay: $('loadingOverlay'), loadingText: $('loadingText'), loadingFill: $('loadingFill'),
@@ -80,6 +85,7 @@ const state = {
   pageNumbers: null,   // { position, format, size, start }
   watermark: null,     // { text, opacity, size, angle, color }
   signatures: [],      // dataURLs
+  signedDoc: false,    // true when the opened PDF carries a digital signature
   dirty: false,
   // current tool settings (also shown in the properties panel)
   settings: {
@@ -105,10 +111,11 @@ const renderedPages = new Set();   // indices of pages already rendered at curre
 let pdfjsPageCache = new Map();    // "source:srcIndex" -> PDFPageProxy
 const pageCanvasCache = new Map(); // render key -> rendered <canvas> (reused across re-renders)
 const textContentCache = new Map(); // "source:srcIndex" -> pdf.js text content (find / edit-text)
+let tapStart = null;               // in-progress tap in Select mode (tap-to-edit hit-testing)
 
 /* Contextual hints shown under the toolbar, one per tool. */
 const HINTS = {
-  select: 'Click an annotation to select it. Drag to move it, drag a corner to resize. Double-click text to edit it.',
+  select: 'Tap any text to edit it, or tap a dotted blank to fill it in. Click an annotation to select it; drag to move it, drag a corner to resize.',
   text: 'Click anywhere to add text. Type, then click away to place it.',
   draw: 'Drag to draw a freehand stroke.',
   highlight: 'Drag over text to highlight it.',
@@ -357,6 +364,7 @@ async function openPdfFile(file) {
     setScale(fitScale('width'));
     scrollToPage(0, 'instant');
     await detectFormFields();
+    await checkSignedDocument(); // /Sig fields were checked in detectFormFields; this scans page text for e-sign stamps
     hideLoading();
     updateHintBar();
     checkDraftResume();
@@ -383,6 +391,8 @@ async function resetDocument() {
   state.formFields = [];
   state.formValues = {};
   state.formFieldsVersion++;
+  state.signedDoc = false;
+  if (els.sigBanner) els.sigBanner.classList.add('hidden');
   state.findQuery = ''; state.findMatches = []; state.findIndex = -1; state.findActive = null;
   state.cropDraft = null; state.pendingLinkRect = null;
   els.findBar.classList.add('hidden');
@@ -492,6 +502,9 @@ async function renderPage(idx) {
   }
   drawOverlay(idx);
   renderedPages.add(idx);
+  // Pre-warm the text layer so tap-to-edit can open the editor (and the
+  // keyboard) synchronously inside the tap gesture.
+  ensureTextContent(idx).catch(() => { /* text lookup failed — tap does nothing */ });
 }
 
 function drawOverlay(idx) {
@@ -1028,8 +1041,10 @@ function setTool(tool) {
     g.style.display = tools.includes(tool) ? '' : 'none';
   });
   els.viewer.style.cursor = tool === 'select' ? 'default' : 'crosshair';
-  // touch-action is handled in CSS (.page-wrap canvas { touch-action: none })
-  // so drawing on mobile never scrolls the page, for every tool.
+  // Drawing tools must not let the browser scroll the page mid-stroke;
+  // Select mode keeps pan-y so the document still scrolls.
+  // (.pages.draw-mode .page { touch-action: none; } in style.css)
+  els.pages.classList.toggle('draw-mode', tool !== 'select');
   updateHintBar();
   // Instant switching: no PDF re-render. Only redraw the visible overlays
   // (cheap canvas redraw) so form fields show/hide and crop dims appear.
@@ -1058,6 +1073,10 @@ els.pages.addEventListener('pointerdown', (e) => {
   if (!pg) return;
   // Let form-field inputs handle their own clicks/typing.
   if (e.target.closest('.form-field, .form-check')) return;
+  // A text editor is open: let blur commit it. Don't start a gesture or
+  // record a tap while it is open (a tap elsewhere just commits it).
+  if (document.querySelector('.text-editor-wrap')) return;
+  tapStart = null;
   state.currentPage = idx;
   updateDocInfo();
   refreshThumbSelection();
@@ -1079,6 +1098,7 @@ els.pages.addEventListener('pointerdown', (e) => {
       origPoints: ann.type === 'path' ? ann.points.map((p) => [...p]) : null,
     };
     pageEl.setPointerCapture(e.pointerId);
+    pageEl.style.touchAction = 'none'; // don't let the browser scroll mid-resize
     e.preventDefault();
     return;
   }
@@ -1089,6 +1109,8 @@ els.pages.addEventListener('pointerdown', (e) => {
       if (hit) {
         state.selection = { page: idx, ann: hit };
         state.gesture = { type: 'move', page: idx, ann: hit, startX: ax, startY: ay, orig: clonePlain(hit), historyPushed: false, moved: false };
+        pageEl.setPointerCapture(e.pointerId);
+        pageEl.style.touchAction = 'none'; // don't let the browser scroll mid-drag
         syncPropsFromSelection();
         drawOverlay(idx);
         updateDeleteButton();
@@ -1096,6 +1118,10 @@ els.pages.addEventListener('pointerdown', (e) => {
         state.selection = null;
         drawOverlay(idx);
         updateDeleteButton();
+        // Record the tap: if pointerup follows quickly with almost no
+        // movement, it's a tap — tap-to-edit checks the rendered text
+        // under it (pointercancel clears this when the browser scrolls).
+        tapStart = { page: idx, ax, ay, clientX: e.clientX, clientY: e.clientY, time: Date.now(), pointerId: e.pointerId };
       }
       break;
     }
@@ -1237,7 +1263,24 @@ function handlePointerMove(e) {
 
 els.pages.addEventListener('pointerup', (e) => {
   const g = state.gesture;
-  if (!g) return;
+  // Restore touch scrolling after a move/resize gesture.
+  if (g && (g.type === 'move' || g.type === 'resize')) {
+    const pel = els.pages.children[g.page];
+    if (pel) pel.style.touchAction = '';
+  }
+  if (!g) {
+    // No gesture: maybe a tap in Select mode (tap-to-edit).
+    if (tapStart && e.pointerId === tapStart.pointerId) {
+      const moved = Math.hypot(e.clientX - tapStart.clientX, e.clientY - tapStart.clientY);
+      const dt = Date.now() - tapStart.time;
+      const t = tapStart;
+      tapStart = null;
+      if (moved < 12 && dt < 700) handleTap(t);
+    } else {
+      tapStart = null;
+    }
+    return;
+  }
   state.gesture = null;
   const pg = state.pages[g.page];
   if (!pg) return;
@@ -1304,6 +1347,11 @@ els.pages.addEventListener('pointerup', (e) => {
 els.pages.addEventListener('pointercancel', () => {
   const g = state.gesture;
   state.gesture = null;
+  tapStart = null; // it was a scroll, not a tap
+  if (g && (g.type === 'move' || g.type === 'resize')) {
+    const pel = els.pages.children[g.page];
+    if (pel) pel.style.touchAction = '';
+  }
   if (g && (g.type === 'draw' || g.type === 'shape')) drawOverlay(g.page);
 });
 
@@ -1411,30 +1459,54 @@ function measureText(ann) {
   return { w: Math.max(20, maxLen * size * 0.55), h: lines.length * size * 1.25 };
 }
 
-function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride) {
+/* Open an editable text box at an A-space point.
+   opts: { noHistory, onCancel, onCommit(content), widthPx, initialValue,
+           singleLine } — singleLine makes plain Enter commit (form blanks);
+   otherwise Enter inserts a newline and Done / tapping away commits.
+   The editing font is at least 16 CSS px so mobile browsers don't zoom
+   in when the keyboard opens. Done/Cancel use pointerdown (with
+   preventDefault) so the textarea's blur can't commit before Cancel. */
+function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride, opts = {}) {
   const pg = state.pages[pageIdx];
   const el = els.pages.children[pageIdx];
   if (!pg || !el) return;
   // close any open editor
-  const old = el.querySelector('.text-input');
+  const old = document.querySelector('.text-editor-wrap');
   if (old) old.remove();
 
   const ann = existingAnn || null;
   const size = ann ? ann.size : (fontSizeOverride || state.settings.fontSize);
   const [sx, sy] = aToScreen(pg, ax, ay);
+  const wrap = document.createElement('div');
+  wrap.className = 'text-editor-wrap';
+  wrap.style.left = sx + 'px';
+  wrap.style.top = sy + 'px';
   const ta = document.createElement('textarea');
   ta.className = 'text-input';
-  ta.value = ann ? ann.content : '';
-  ta.style.left = sx + 'px';
-  ta.style.top = sy + 'px';
-  ta.style.fontSize = size * state.scale + 'px';
+  ta.value = ann ? ann.content : (opts.initialValue || '');
+  ta.style.fontSize = Math.max(16, size * state.scale) + 'px';
   ta.style.color = ann ? ann.color : state.settings.color;
   ta.style.fontWeight = (ann ? ann.bold : state.settings.bold) ? 'bold' : 'normal';
   ta.style.fontStyle = (ann ? ann.italic : state.settings.italic) ? 'italic' : 'normal';
-  ta.style.width = Math.max(140, 220 * state.scale) + 'px';
+  ta.style.width = (opts.widthPx || Math.max(140, 220 * state.scale)) + 'px';
   ta.style.height = Math.max(36, size * 1.4 * state.scale) + 'px';
   ta.placeholder = 'Type here…';
-  el.appendChild(ta);
+  ta.setAttribute('aria-label', 'Edit text');
+  const actions = document.createElement('div');
+  actions.className = 'text-editor-actions';
+  const doneBtn = document.createElement('button');
+  doneBtn.type = 'button';
+  doneBtn.className = 'btn primary';
+  doneBtn.textContent = 'Done';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn';
+  cancelBtn.textContent = 'Cancel';
+  actions.appendChild(doneBtn);
+  actions.appendChild(cancelBtn);
+  wrap.appendChild(ta);
+  wrap.appendChild(actions);
+  el.appendChild(wrap);
   ta.focus();
 
   let done = false;
@@ -1442,14 +1514,19 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride) {
     if (done) return;
     done = true;
     const content = ta.value;
-    ta.remove();
-    if (!save) { if (!ann) drawOverlay(pageIdx); return; }
+    wrap.remove();
+    if (!save) {
+      opts.onCancel && opts.onCancel();
+      if (!ann) drawOverlay(pageIdx);
+      return;
+    }
     if (!content.trim()) {
       if (ann) { /* emptied an existing text: delete it */ deleteAnnotation(pageIdx, ann); }
+      opts.onCommit && opts.onCommit('');
       drawOverlay(pageIdx);
       return;
     }
-    pushHistory();
+    if (!opts.noHistory) pushHistory();
     if (ann) {
       ann.content = content;
       ann.lines = content.split('\n');
@@ -1468,17 +1545,29 @@ function openTextEditor(pageIdx, ax, ay, existingAnn, fontSizeOverride) {
     }
     setDirty(true);
     drawOverlay(pageIdx);
+    opts.onCommit && opts.onCommit(content);
   };
   ta.addEventListener('blur', () => commit(true));
   ta.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') { commit(false); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { commit(true); ta.blur(); }
+    if (opts.singleLine && e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      commit(true);
+    }
   });
   ta.addEventListener('input', () => {
     ta.style.height = 'auto';
     ta.style.height = Math.max(36, ta.scrollHeight) + 'px';
   });
+  const btnCommit = (save) => (e) => {
+    e.preventDefault(); // keep focus so blur can't commit before Cancel
+    e.stopPropagation();
+    commit(save);
+  };
+  doneBtn.addEventListener('pointerdown', btnCommit(true));
+  cancelBtn.addEventListener('pointerdown', btnCommit(false));
 }
 
 /* ---------------- 11b. New tools: edit-text, stamps, forms, find, PNG, print ---------------- */
@@ -1497,32 +1586,246 @@ async function ensureTextContent(pageIdx) {
   return tc;
 }
 
-/* Edit-text tool: cover the clicked existing text with white and open an
-   editable text box there, in one step. Falls back to a plain text box
-   when no text is under the click (or the page is rotated). */
+/* ---------------- Tap-to-edit (Select mode) ---------------- */
+/* Tap-to-edit works on the RENDERED text of the page (pdf.js text items),
+   so it works on flattened / digitally-signed forms whose filled values
+   are baked into the page content, not only on live AcroForm fields.
+   Coordinates are A-space (PDF points, origin top-left, rotation 0).
+   NOTE on the pdf.js convention (verified by smoke test): a text item's
+   transform[5] is the BASELINE measured from the BOTTOM of the page
+   (PDF user space, y-up) — so the top of the item in A-space is
+   pageHeight - transform[5] - height. Treating transform[5] as a
+   top-down y mirrors every hit test vertically (the old code did that,
+   which is why taps on text never matched). */
+
+/* Normalise pdf.js text items to { str, x, y, w, h } in A-space. */
+function normalizeTextItems(tc, pageHeight) {
+  return (tc.items || []).map((item) => {
+    const h = item.height || 12;
+    return { str: item.str || '', x: item.transform[4], y: pageHeight - item.transform[5] - h, w: item.width || 0, h };
+  }).filter((it) => it.str.length > 0);
+}
+
+/* Pure geometry: which rendered text item (if any) is under an A-space
+   point? Hit area is padded for finger taps; closest centre wins. */
+function findTextItemInItems(items, ax, ay) {
+  let best = null, bestScore = Infinity;
+  for (const it of items) {
+    if (!it.str.trim()) continue;
+    const padX = 6, padY = 5;
+    if (ax < it.x - padX || ax > it.x + it.w + padX || ay < it.y - padY || ay > it.y + it.h + padY) continue;
+    const score = Math.hypot(ax - (it.x + it.w / 2), ay - (it.y + it.h / 2));
+    if (score < bestScore) { bestScore = score; best = it; }
+  }
+  return best;
+}
+
+/* A dotted/underscore blank is a run of at least 6 dots or underscores. */
+function blankRunsIn(str) {
+  const runs = [];
+  const re = /[._]{6,}/g;
+  let m;
+  while ((m = re.exec(str)) !== null) runs.push({ index: m.index, len: m[0].length });
+  return runs;
+}
+
+/* Pure geometry: which empty dotted blank (or wide same-line gap) is under
+   an A-space point? Returns { x, y, w, h, kind } or null. */
+function findBlankInItems(items, ax, ay) {
+  const cands = [];
+  // 1) dotted / underscore runs — whole items, or runs inside longer items
+  //    (character positions are estimated by uniform char width).
+  for (const it of items) {
+    for (const run of blankRunsIn(it.str)) {
+      const n = it.str.length;
+      const rx = it.x + (run.index / n) * it.w;
+      const rw = (run.len / n) * it.w;
+      if (rw < 25) continue;
+      cands.push({ x: rx, y: it.y, w: rw, h: it.h, kind: 'dots' });
+    }
+  }
+  // 2) wide gaps (>= 60 pt) between consecutive items on the same text line.
+  const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const rows = [];
+  for (const it of sorted) {
+    const row = rows.find((r) => Math.abs(r.y - it.y) <= 4);
+    if (row) row.items.push(it);
+    else rows.push({ y: it.y, items: [it] });
+  }
+  for (const row of rows) {
+    const xs = row.items.slice().sort((a, b) => a.x - b.x);
+    for (let i = 0; i < xs.length - 1; i++) {
+      const gap = xs[i + 1].x - (xs[i].x + xs[i].w);
+      if (gap >= 60) {
+        cands.push({
+          x: xs[i].x + xs[i].w,
+          y: Math.min(xs[i].y, xs[i + 1].y),
+          w: gap,
+          h: Math.max(xs[i].h, xs[i + 1].h),
+          kind: 'gap',
+        });
+      }
+    }
+  }
+  // 3) a wide whitespace-only text item is itself an empty stretch on a
+  //    line (pdf.js emits the gap between two words as a " " item).
+  for (const it of items) {
+    if (/^\s+$/.test(it.str) && it.w >= 60) {
+      cands.push({ x: it.x, y: it.y, w: it.w, h: it.h, kind: 'gap' });
+    }
+  }
+  let best = null, bestScore = Infinity;
+  for (const c of cands) {
+    const padX = 4, padY = 8;
+    if (ax < c.x - padX || ax > c.x + c.w + padX || ay < c.y - padY || ay > c.y + c.h + padY) continue;
+    const score = Math.hypot(ax - (c.x + c.w / 2), ay - (c.y + c.h / 2));
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  return best;
+}
+
+async function findTextItemAt(pageIdx, ax, ay) {
+  const tc = await ensureTextContent(pageIdx);
+  if (!tc) return null;
+  return findTextItemInItems(normalizeTextItems(tc, state.pages[pageIdx].h), ax, ay);
+}
+async function findBlankAt(pageIdx, ax, ay) {
+  const tc = await ensureTextContent(pageIdx);
+  if (!tc) return null;
+  return findBlankInItems(normalizeTextItems(tc, state.pages[pageIdx].h), ax, ay);
+}
+
+/* Replace rendered text: ONE history step covers whiteout + new text.
+   Cancel (Esc / Cancel button) removes the whiteout and pops the history
+   entry, restoring the original. Committing empty keeps the whiteout
+   (the text is deleted) — still one undo step. */
+function beginTextReplacement(pageIdx, hit) {
+  const pg = state.pages[pageIdx];
+  if (!pg) return;
+  const wasDirty = state.dirty;
+  pushHistory();
+  const whiteout = { id: uid(), type: 'whiteout', x: hit.x - 2, y: hit.y - 2, w: hit.w + 4, h: hit.h + 4 };
+  pg.annotations.push(whiteout);
+  setDirty(true);
+  drawOverlay(pageIdx);
+  const size = clamp(Math.round(hit.h), 8, 48);
+  openTextEditor(pageIdx, hit.x, hit.y, null, size, {
+    noHistory: true,
+    singleLine: true,
+    initialValue: hit.str,
+    widthPx: Math.max(140, (hit.w + 8) * state.scale),
+    onCancel: () => {
+      pg.annotations = pg.annotations.filter((a) => a !== whiteout);
+      history.stack.pop(); // nothing changed — drop the entry we pushed
+      updateUndoButtons();
+      setDirty(wasDirty);
+      scheduleDraftSave(); // correct any draft already saved with the whiteout
+      drawOverlay(pageIdx);
+    },
+  });
+  toast('Text covered — type the replacement, then Done.');
+}
+
+/* Fill an empty dotted blank: one history step, empty text box sized to
+   the blank. Cancel pops the history entry (nothing changed). */
+function beginBlankFill(pageIdx, blank) {
+  const pg = state.pages[pageIdx];
+  if (!pg) return;
+  pushHistory();
+  const size = clamp(Math.round(blank.h), 8, 48);
+  openTextEditor(pageIdx, blank.x, blank.y, null, size, {
+    noHistory: true,
+    singleLine: true,
+    widthPx: Math.max(140, (blank.w + 4) * state.scale),
+    onCancel: () => {
+      history.stack.pop(); // nothing changed — drop the entry we pushed
+      updateUndoButtons();
+    },
+    onCommit: (content) => {
+      if (!content.trim()) { history.stack.pop(); updateUndoButtons(); }
+    },
+  });
+  toast('Type to fill in this blank, then Done.');
+}
+
+/* Tap handling for Select mode. Runs synchronously when the page's text
+   content is already cached (pre-warmed on render), so the editor opens
+   and focuses inside the tap gesture and the keyboard opens on mobile.
+   Falls back to an async lookup on the first tap of an unwarmed page. */
+function handleTap(t) {
+  if (state.tool !== 'select' || !state.loaded) return;
+  if (document.querySelector('.text-editor-wrap')) return;
+  const pg = state.pages[t.page];
+  if (!pg || pg.blank) return;
+  const key = pg.source + ':' + pg.srcIndex;
+  const lookup = (items) => {
+    const hit = findTextItemInItems(items, t.ax, t.ay);
+    if (hit) { beginTextReplacement(t.page, hit); return; }
+    const blank = findBlankInItems(items, t.ax, t.ay);
+    if (blank) beginBlankFill(t.page, blank);
+  };
+  if (textContentCache.has(key)) {
+    lookup(normalizeTextItems(textContentCache.get(key), pg.h));
+  } else {
+    ensureTextContent(t.page).then((tc) => {
+      if (!tc || document.querySelector('.text-editor-wrap')) return;
+      lookup(normalizeTextItems(tc, pg.h));
+    }).catch(() => { /* text lookup failed — tap does nothing */ });
+  }
+}
+
+/* Edit-text tool (G): click existing text to replace it, or a dotted blank
+   to fill it. Falls back to a plain text box when nothing is under the click. */
 async function openEditTextAt(pageIdx, ax, ay) {
   const pg = state.pages[pageIdx];
   if (!pg) return;
-  if (pg.blank || pg.rotation !== 0) { openTextEditor(pageIdx, ax, ay, null); return; }
-  const tc = await ensureTextContent(pageIdx);
-  if (!tc) { openTextEditor(pageIdx, ax, ay, null); return; }
-  let best = null;
-  for (const item of tc.items) {
-    const str = item.str || '';
-    if (!str.trim()) continue;
-    const h = item.height || 12;
-    const w = item.width || 0;
-    const x = item.transform[4], y = item.transform[5] - h;
-    if (ax >= x - 3 && ax <= x + w + 3 && ay >= y - 3 && ay <= y + h + 3) { best = { x, y, w, h, str }; break; }
+  if (pg.blank) { openTextEditor(pageIdx, ax, ay, null); return; }
+  const hit = await findTextItemAt(pageIdx, ax, ay);
+  if (hit) { beginTextReplacement(pageIdx, hit); return; }
+  const blank = await findBlankAt(pageIdx, ax, ay);
+  if (blank) { beginBlankFill(pageIdx, blank); return; }
+  openTextEditor(pageIdx, ax, ay, null);
+}
+
+/* ---------------- Signed-document detection ---------------- */
+/* Does a pdf-lib document carry a /Sig (digital signature) field? */
+function docHasSignatureField(doc) {
+  try {
+    const acroFormRef = doc.catalog.get(PDFName.of('AcroForm'));
+    if (!acroFormRef) return false;
+    const acroForm = doc.context.lookup(acroFormRef);
+    if (!acroForm || typeof acroForm.get !== 'function') return false;
+    const fieldsRef = acroForm.get(PDFName.of('Fields'));
+    const arr = fieldsRef ? doc.context.lookup(fieldsRef) : null;
+    if (!arr || typeof arr.size !== 'function') return false;
+    for (let i = 0; i < arr.size(); i++) {
+      const f = doc.context.lookup(arr.get(i));
+      if (!f || typeof f.get !== 'function') continue;
+      const ft = f.get(PDFName.of('FT'));
+      if (ft && ft.toString() === '/Sig') return true;
+    }
+  } catch (_) { /* ignore — treat as unsigned */ }
+  return false;
+}
+
+/* E-sign marker text (DigiSign / DocuSign / Adobe Sign stamps are baked
+   into the page as ordinary text on flattened signed documents). */
+const SIGN_MARKER_RE = /sign verified|digitally signed|docusign|adobe sign|digisign|signed by|electronic signature/i;
+async function checkSignedDocument() {
+  if (state.signedDoc) { showSigBanner(); return; }
+  for (let i = 0; i < state.pages.length && i < 50; i++) {
+    const tc = await ensureTextContent(i);
+    if (!tc) continue;
+    const text = tc.items.map((it) => it.str || '').join(' ');
+    if (SIGN_MARKER_RE.test(text)) {
+      state.signedDoc = true;
+      showSigBanner();
+      return;
+    }
   }
-  if (!best) { openTextEditor(pageIdx, ax, ay, null); return; }
-  pushHistory();
-  pg.annotations.push({ id: uid(), type: 'whiteout', x: best.x - 2, y: best.y - 2, w: best.w + 4, h: best.h + 4 });
-  setDirty(true);
-  drawOverlay(pageIdx);
-  const size = clamp(Math.round(best.h), 8, 48);
-  openTextEditor(pageIdx, best.x, best.y, null, size);
-  toast('Text covered — type the replacement.');
+}
+function showSigBanner() {
+  if (els.sigBanner) els.sigBanner.classList.remove('hidden');
 }
 
 /* Stamp tool: place the selected stamp centred on the click. */
@@ -1554,6 +1857,11 @@ async function detectFormFields() {
     const doc = await PDFDocument.load(state.sources[0].bytes);
     const form = doc.getForm();
     const fields = form.getFields();
+    // Digital signature? Show the signed-document notice.
+    if (docHasSignatureField(doc)) {
+      state.signedDoc = true;
+      showSigBanner();
+    }
     const srcPages = doc.getPages();
     for (const f of fields) {
       const name = f.getName();
@@ -1613,7 +1921,9 @@ function renderFormFields(idx) {
   for (const f of fields) {
     const [sx, sy] = aToScreen(pg, f.x, f.y);
     const [ex, ey] = aToScreen(pg, f.x + f.w, f.y + f.h);
-    const w = Math.max(24, Math.abs(ex - sx)), h = Math.max(18, Math.abs(ey - sy));
+    // Keep inputs tappable on phones: at least 26 px tall, and a font of at
+    // least 16 px so iOS doesn't zoom in when the keyboard opens.
+    const w = Math.max(24, Math.abs(ex - sx)), h = Math.max(26, Math.abs(ey - sy));
     const onChange = (value) => {
       state.formValues[f.name] = value;
       setDirty(true);
@@ -1646,10 +1956,13 @@ function renderFormFields(idx) {
       inp.type = 'text'; inp.className = 'form-field';
       inp.style.left = sx + 'px'; inp.style.top = sy + 'px';
       inp.style.width = w + 'px'; inp.style.height = h + 'px';
-      inp.style.fontSize = Math.max(10, h * 0.7) + 'px';
+      inp.style.fontSize = Math.max(16, h * 0.7) + 'px';
       inp.value = state.formValues[f.name] ?? f.value ?? '';
       inp.title = f.name; inp.placeholder = f.name;
       inp.setAttribute('aria-label', 'Form field ' + f.name);
+      // Save on every keystroke too, so a draft or an immediate Download
+      // never misses a value that hasn't blurred yet.
+      inp.addEventListener('input', () => { state.formValues[f.name] = inp.value; setDirty(true); scheduleDraftSave(); });
       inp.addEventListener('change', () => { onChange(inp.value); toast('Field updated — saved into the PDF on download.'); });
       el.appendChild(inp);
     }
@@ -1667,11 +1980,12 @@ async function runFind(query) {
   for (let i = 0; i < state.pages.length; i++) {
     const tc = await ensureTextContent(i);
     if (!tc) continue;
+    const pageH = state.pages[i].h;
     for (const item of tc.items) {
       const str = item.str || '';
       if (!str.toLowerCase().includes(q)) continue;
       const h = item.height || 12;
-      state.findMatches.push({ page: i, x: item.transform[4], y: item.transform[5] - h, w: item.width || 0, h, str });
+      state.findMatches.push({ page: i, x: item.transform[4], y: pageH - item.transform[5] - h, w: item.width || 0, h, str });
     }
   }
   if (state.findMatches.length) jumpToFindMatch(0);
@@ -1917,9 +2231,12 @@ async function deleteDraft() {
   if (els.draftStatus) els.draftStatus.textContent = '';
 }
 
+/* Signed-document banner */
+els.btnSigBannerClose.addEventListener('click', () => els.sigBanner.classList.add('hidden'));
+
 /* ---------------- First-run tour ---------------- */
 const TOUR_STEPS = [
-  { title: 'Welcome to PDF Editor', text: 'Open any PDF and edit it right in your browser — text, drawings, highlights, shapes, signatures and more. Your files never leave your device.' },
+  { title: 'Welcome to PDF Editor', text: 'Open any PDF and edit it right in your browser — text, drawings, highlights, shapes, signatures and more. Your files never leave your device. Tap any text to edit it, or tap a dotted blank line to fill it in.' },
   { title: 'Tools are one click away', text: 'Pick a tool from the toolbar — or press its shortcut key. The hint bar under the toolbar always tells you what to do next, and the “?” button lists every shortcut.' },
   { title: 'Your work is autosaved', text: 'Every change is saved to a draft on this device, and undo (Ctrl+Z) works for everything. When you’re done, hit Download to save the edited PDF.' },
 ];
