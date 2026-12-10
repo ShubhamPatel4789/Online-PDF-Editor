@@ -2858,7 +2858,7 @@ async function buildPdfDoc(pageIndices) {
           else if (field instanceof PDFDropdown) field.select(String(value));
         } catch (err) { console.warn('Could not set form field', name, err); }
       }
-      form.updateFieldAppearances();
+      try { form.updateFieldAppearances(font); } catch (_) { /* keep original appearances */ }
     } catch (err) { console.warn('Form fill on export failed:', err); }
   }
   return out;
