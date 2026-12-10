@@ -2757,8 +2757,8 @@ async function buildPdfDoc(pageIndices) {
     if (window.fontkit) {
       out.registerFontkit(window.fontkit);
       const [reg, bold] = await Promise.all([
-        fetch('fonts/DejaVuSans.ttf').then((r)=>{if(!r.ok)throw 0;return r;}).catch(()=>fetch('https://cdn.jsdelivr.net/npm/dejavu-sans@1.0.0/DejaVuSans.ttf')).then((r) => r.arrayBuffer()),
-        fetch('fonts/DejaVuSans-Bold.ttf').then((r)=>{if(!r.ok)throw 0;return r;}).catch(()=>fetch('https://cdn.jsdelivr.net/npm/dejavu-sans@1.0.0/DejaVuSans-Bold.ttf')).then((r) => r.arrayBuffer()),
+        fetch('fonts/DejaVuSans.ttf').then((r)=>{if(!r.ok)throw 0;return r;}).catch(()=>fetch('https://unpkg.com/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf')).then((r) => r.arrayBuffer()),
+        fetch('fonts/DejaVuSans-Bold.ttf').then((r)=>{if(!r.ok)throw 0;return r;}).catch(()=>fetch('https://unpkg.com/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf')).then((r) => r.arrayBuffer()),
       ]);
       font = await out.embedFont(reg, { subset: true });
       fontBold = await out.embedFont(bold, { subset: true });
@@ -2767,6 +2767,7 @@ async function buildPdfDoc(pageIndices) {
     }
   } catch (_) { /* standard fonts + sanitize fallback */ }
   const fonts = { font, fontBold, fontItalic, fontBoldItalic };
+  const pdfText = (t) => (font === fontItalic && fontBold === fontBoldItalic) ? String(t ?? '') : sanitizePdfText(t);
 
   // Load merged sources once.
   const srcDocs = new Map();
@@ -2888,7 +2889,7 @@ async function drawAnnotationsOnPdfPage(outPage, pg, fonts, embedImage, intrinsi
           const f = ann.bold && ann.italic ? fonts.fontBoldItalic : ann.bold ? fonts.fontBold : ann.italic ? fonts.fontItalic : fonts.font;
           ann.lines.forEach((line, i) => {
             const p = P(ann.x, ann.y + ann.size * 0.8 + i * ann.size * 1.2);
-            outPage.drawText(line, { x: p.x, y: p.y, size: ann.size, font: f, color: pdfRgb(ann.color), rotate: degrees(textRot) });
+            outPage.drawText(pdfText(line), { x: p.x, y: p.y, size: ann.size, font: f, color: pdfRgb(ann.color), rotate: degrees(textRot) });
           });
           break;
         }
@@ -2966,10 +2967,10 @@ async function drawAnnotationsOnPdfPage(outPage, pg, fonts, embedImage, intrinsi
             borderColor: color, borderWidth: 2,
           });
           const fontSize = Math.min(ann.h * 0.42, 22);
-          const textW = fonts.fontBold.widthOfTextAtSize(ann.text, fontSize);
+          const textW = fonts.fontBold.widthOfTextAtSize(pdfText(ann.text), fontSize);
           const cx = (Math.min(a.x, b.x) + Math.max(a.x, b.x)) / 2;
           const cy = (Math.min(a.y, b.y) + Math.max(a.y, b.y)) / 2;
-          outPage.drawText(ann.text, {
+          outPage.drawText(pdfText(ann.text), {
             x: cx - textW / 2, y: cy - fontSize * 0.35,
             size: fontSize, font: fonts.fontBold, color, rotate: degrees(textRot),
           });
@@ -3030,7 +3031,7 @@ function drawPageNumberOnPdfPage(outPage, pg, num, total, fonts, userW, userH, i
 function drawWatermarkOnPdfPage(outPage, fonts, userW, userH, intrinsic, pg) {
   const wm = state.watermark;
   const size = wm.size;
-  const width = fonts.fontBold.widthOfTextAtSize(wm.text, size);
+  const width = fonts.fontBold.widthOfTextAtSize(pdfText(wm.text), size);
   // Pivot: page centre in A-space -> user space.
   const [px, py] = aToUser(pg, pg.w / 2, pg.h / 2, userW, userH, intrinsic);
   // Net screen rotation should equal wm.angle. pdf-lib rotate is CCW in
@@ -3040,7 +3041,7 @@ function drawWatermarkOnPdfPage(outPage, fonts, userW, userH, intrinsic, pg) {
   const rad = (d * Math.PI) / 180;
   const ax = px - (width / 2) * Math.cos(rad);
   const ay = py - (width / 2) * Math.sin(rad);
-  outPage.drawText(wm.text, {
+  outPage.drawText(pdfText(wm.text), {
     x: ax, y: ay,
     size, font: fonts.fontBold, color: pdfRgb(wm.color),
     opacity: wm.opacity / 100, rotate: degrees(d),

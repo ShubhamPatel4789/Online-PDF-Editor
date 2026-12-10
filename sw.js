@@ -1,5 +1,5 @@
-const CACHE = 'pdf-editor-v2.8';
-const SHELL = ['./', './index.html', './css/style.css?v=2.8', './js/app.js?v=2.8', './manifest.webmanifest', './icons/icon.svg'];
+const CACHE = 'pdf-editor-v2.9';
+const SHELL = ['./', './index.html', './css/style.css?v=2.9', './js/app.js?v=2.9', './manifest.webmanifest', './icons/icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
