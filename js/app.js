@@ -341,9 +341,10 @@ async function loadPdfBytes(bytes, fileName) {
   for (let i = 1; i <= pdfjsDoc.numPages; i++) {
     showLoading(`Loading page ${i} of ${pdfjsDoc.numPages}…`, i / pdfjsDoc.numPages);
     const pg = await pdfjsDoc.getPage(i);
-    const vp = pg.getViewport({ scale: 1, rotation: 0 });
+    const intrinsic = pg.rotate || 0;
+    const vp = pg.getViewport({ scale: 1, rotation: intrinsic });
     pages.push({
-      source: sourceIndex, srcIndex: i - 1, rotation: 0,
+      source: sourceIndex, srcIndex: i - 1, rotation: 0, intrinsic,
       annotations: [], blank: null, w: vp.width, h: vp.height,
     });
   }
@@ -508,7 +509,7 @@ async function renderPage(idx) {
     } else {
       const pdfPage = await getPdfjsPage(pg);
       if (!pdfPage) return;
-      const viewport = pdfPage.getViewport({ scale: state.scale, rotation: pg.rotation });
+      const viewport = pdfPage.getViewport({ scale: state.scale, rotation: ((pg.intrinsic || 0) + pg.rotation) % 360 });
       const ctx = renderCanvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       await pdfPage.render({ canvasContext: ctx, viewport }).promise;
@@ -872,7 +873,7 @@ async function renderThumb(idx, canvas, size = 150) {
   }
   const pdfPage = await getPdfjsPage(pg);
   if (!pdfPage) return;
-  const vp = pdfPage.getViewport({ scale: thumbScale, rotation: pg.rotation });
+  const vp = pdfPage.getViewport({ scale: thumbScale, rotation: ((pg.intrinsic || 0) + pg.rotation) % 360 });
   canvas.width = Math.max(1, Math.round(vp.width));
   canvas.height = Math.max(1, Math.round(vp.height));
   await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
@@ -2205,7 +2206,7 @@ async function exportPngPage(idx) {
   if (pg.blank) { toast('Blank pages cannot be exported as PNG.'); return false; }
   const pdfPage = await getPdfjsPage(pg);
   if (!pdfPage) { toast('Could not render that page.'); return false; }
-  const vp = pdfPage.getViewport({ scale: 2, rotation: pg.rotation });
+  const vp = pdfPage.getViewport({ scale: 2, rotation: ((pg.intrinsic || 0) + pg.rotation) % 360 });
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(vp.width));
   canvas.height = Math.max(1, Math.round(vp.height));
@@ -2244,7 +2245,7 @@ async function printDocument() {
       } else {
         const pdfPage = await getPdfjsPage(pg);
         if (!pdfPage) continue;
-        const vp = pdfPage.getViewport({ scale: 1.5, rotation: pg.rotation });
+        const vp = pdfPage.getViewport({ scale: 1.5, rotation: ((pg.intrinsic || 0) + pg.rotation) % 360 });
         canvas.width = Math.max(1, Math.round(vp.width));
         canvas.height = Math.max(1, Math.round(vp.height));
         await pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
