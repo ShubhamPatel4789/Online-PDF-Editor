@@ -247,6 +247,7 @@ function snapshot() {
     pages: state.pages,
     pageNumbers: state.pageNumbers,
     watermark: state.watermark,
+    formValues: state.formValues || {},
   });
 }
 /* Deep-clone plain data, dropping the non-serialisable _img cache. */
@@ -276,6 +277,7 @@ function applySnapshot(snap) {
   state.pages = snap.pages;
   state.pageNumbers = snap.pageNumbers;
   state.watermark = snap.watermark;
+  if (snap.formValues) { state.formValues = snap.formValues; state.formFieldsVersion++; }
   state.selection = null;
   state.selectedPages = new Set();
   state.currentPage = clamp(state.currentPage, 0, Math.max(0, state.pages.length - 1));
@@ -2107,7 +2109,7 @@ function renderFormFields(idx) {
       cb.style.left = sx + 'px'; cb.style.top = sy + 'px';
       cb.checked = !!state.formValues[f.name];
       cb.title = f.name; cb.setAttribute('aria-label', 'Form field ' + f.name);
-      cb.addEventListener('change', () => { onChange(cb.checked); toast(cb.checked ? 'Checkbox checked.' : 'Checkbox unchecked.'); });
+      cb.addEventListener('change', () => { pushHistory(); onChange(cb.checked); toast(cb.checked ? 'Checkbox checked.' : 'Checkbox unchecked.'); });
       el.appendChild(cb);
     } else if (f.kind === 'dropdown') {
       const sel = document.createElement('select');
@@ -2122,7 +2124,7 @@ function renderFormFields(idx) {
       sel.value = state.formValues[f.name] ?? f.value ?? '';
       if (sel.value !== (f.value ?? '')) sel.classList.add('edited');
       sel.title = f.name; sel.setAttribute('aria-label', 'Form field ' + f.name);
-      sel.addEventListener('change', () => { sel.classList.toggle('edited', sel.value !== (f.value ?? '')); onChange(sel.value); toast('Field updated — saved into the PDF on download.'); });
+      sel.addEventListener('change', () => { pushHistory(); sel.classList.toggle('edited', sel.value !== (f.value ?? '')); onChange(sel.value); toast('Field updated — saved into the PDF on download.'); });
       el.appendChild(sel);
     } else {
       const inp = document.createElement('input');
@@ -2136,6 +2138,11 @@ function renderFormFields(idx) {
       inp.setAttribute('aria-label', 'Form field ' + f.name);
       // Save on every keystroke too, so a draft or an immediate Download
       // never misses a value that hasn't blurred yet.
+      let focusValue = inp.value;
+      inp.addEventListener('focus', () => { focusValue = inp.value; pushHistory(); });
+      inp.addEventListener('blur', () => {
+        if (inp.value === focusValue && history.stack.length) { history.stack.pop(); updateUndoButtons(); }
+      });
       inp.addEventListener('input', () => { inp.classList.toggle('edited', inp.value !== (f.value ?? '')); state.formValues[f.name] = inp.value; setDirty(true); scheduleDraftSave(); });
       inp.addEventListener('change', () => { onChange(inp.value); toast('Field updated — saved into the PDF on download.'); });
       el.appendChild(inp);
