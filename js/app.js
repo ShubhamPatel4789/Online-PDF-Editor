@@ -2120,8 +2120,9 @@ function renderFormFields(idx) {
         sel.appendChild(o);
       }
       sel.value = state.formValues[f.name] ?? f.value ?? '';
+      if (sel.value !== (f.value ?? '')) sel.classList.add('edited');
       sel.title = f.name; sel.setAttribute('aria-label', 'Form field ' + f.name);
-      sel.addEventListener('change', () => { onChange(sel.value); toast('Field updated — saved into the PDF on download.'); });
+      sel.addEventListener('change', () => { sel.classList.toggle('edited', sel.value !== (f.value ?? '')); onChange(sel.value); toast('Field updated — saved into the PDF on download.'); });
       el.appendChild(sel);
     } else {
       const inp = document.createElement('input');
@@ -2130,11 +2131,12 @@ function renderFormFields(idx) {
       inp.style.width = w + 'px'; inp.style.height = h + 'px';
       inp.style.fontSize = Math.max(6, h * 0.55) + 'px';
       inp.value = state.formValues[f.name] ?? f.value ?? '';
+      if (inp.value !== (f.value ?? '')) inp.classList.add('edited');
       inp.title = f.name; inp.placeholder = '';
       inp.setAttribute('aria-label', 'Form field ' + f.name);
       // Save on every keystroke too, so a draft or an immediate Download
       // never misses a value that hasn't blurred yet.
-      inp.addEventListener('input', () => { state.formValues[f.name] = inp.value; setDirty(true); scheduleDraftSave(); });
+      inp.addEventListener('input', () => { inp.classList.toggle('edited', inp.value !== (f.value ?? '')); state.formValues[f.name] = inp.value; setDirty(true); scheduleDraftSave(); });
       inp.addEventListener('change', () => { onChange(inp.value); toast('Field updated — saved into the PDF on download.'); });
       el.appendChild(inp);
     }

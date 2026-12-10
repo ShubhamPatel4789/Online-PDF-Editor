@@ -697,3 +697,5 @@ body { position: fixed; inset: 0; }
 @media (max-width: 767px) {
   .thumb-strip { height: 82px; padding: 6px 8px; }
 }
+/* Edited/new form values stay visible while editing */
+.form-field.edited { color: #111; background: #fff; }
