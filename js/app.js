@@ -2850,15 +2850,30 @@ async function buildPdfDoc(pageIndices) {
   if (Object.keys(state.formValues).length) {
     try {
       const form = out.getForm();
+      const originals = {};
+      for (const f of state.formFields) originals[f.name] = f.value;
       for (const [name, value] of Object.entries(state.formValues)) {
+        // Never touch unchanged fields: their original appearance,
+        // font and size stay exactly as the document had them.
+        if (String(value ?? '') === String(originals[name] ?? '')) continue;
         try {
           const field = form.getField(name);
-          if (field instanceof PDFTextField) { try { field.setText(String(value ?? '')); } catch (_) { field.setText(sanitizePdfText(value)); } }
+          if (field instanceof PDFTextField) {
+            let size = 0;
+            try { size = field.getFontSize() || 0; } catch (_) {}
+            if (!size || size > 14) {
+              const w = field.acroField.getWidgets()[0];
+              const h = w ? w.getRectangle().height : 14;
+              size = Math.max(8, Math.min(12, h * 0.55));
+            }
+            try { field.setText(String(value ?? '')); } catch (_) { field.setText(sanitizePdfText(value)); }
+            try { field.setFontSize(size); } catch (_) {}
+            try { field.updateAppearances(font); } catch (_) {}
+          }
           else if (field instanceof PDFCheckBox) { if (value) field.check(); else field.uncheck(); }
           else if (field instanceof PDFDropdown) field.select(String(value));
         } catch (err) { console.warn('Could not set form field', name, err); }
       }
-      try { form.updateFieldAppearances(font); } catch (_) { /* keep original appearances */ }
     } catch (err) { console.warn('Form fill on export failed:', err); }
   }
   return out;
