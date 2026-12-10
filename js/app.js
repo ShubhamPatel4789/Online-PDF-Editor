@@ -2733,6 +2733,12 @@ function aToUser(pg, x, y, userW, userH, intrinsic) {
   }
 }
 
+function sanitizePdfText(t) {
+  return String(t ?? '')
+    .replace(/[\u2713\u2714\u2611]/g, 'Yes')
+    .replace(/[\u2717\u2718\u00d7]/g, 'x')
+    .replace(/[^\x00-\xFF]/g, '?');
+}
 async function buildPdfDoc(pageIndices) {
   // Strategy: modify a fresh copy of the ORIGINAL document in place
   // (reorder via remove/insert, rotate, draw annotations). This preserves
@@ -2741,10 +2747,25 @@ async function buildPdfDoc(pageIndices) {
   // form fields across. Pages merged in from other PDFs are copied in
   // (their form fields are best-effort and may be lost).
   const out = await PDFDocument.load(state.sources[0].bytes);
-  const font = await out.embedFont(StandardFonts.Helvetica);
-  const fontBold = await out.embedFont(StandardFonts.HelveticaBold);
-  const fontItalic = await out.embedFont(StandardFonts.HelveticaOblique);
-  const fontBoldItalic = await out.embedFont(StandardFonts.HelveticaBoldOblique);
+  let font = await out.embedFont(StandardFonts.Helvetica);
+  let fontBold = await out.embedFont(StandardFonts.HelveticaBold);
+  let fontItalic = await out.embedFont(StandardFonts.HelveticaOblique);
+  let fontBoldItalic = await out.embedFont(StandardFonts.HelveticaBoldOblique);
+  // Unicode font so checkmarks and other symbols export instead of
+  // failing with WinAnsi encoding errors.
+  try {
+    if (window.fontkit) {
+      out.registerFontkit(window.fontkit);
+      const [reg, bold] = await Promise.all([
+        fetch('fonts/DejaVuSans.ttf').then((r)=>{if(!r.ok)throw 0;return r;}).catch(()=>fetch('https://cdn.jsdelivr.net/npm/dejavu-sans@1.0.0/DejaVuSans.ttf')).then((r) => r.arrayBuffer()),
+        fetch('fonts/DejaVuSans-Bold.ttf').then((r)=>{if(!r.ok)throw 0;return r;}).catch(()=>fetch('https://cdn.jsdelivr.net/npm/dejavu-sans@1.0.0/DejaVuSans-Bold.ttf')).then((r) => r.arrayBuffer()),
+      ]);
+      font = await out.embedFont(reg, { subset: true });
+      fontBold = await out.embedFont(bold, { subset: true });
+      fontItalic = font;
+      fontBoldItalic = fontBold;
+    }
+  } catch (_) { /* standard fonts + sanitize fallback */ }
   const fonts = { font, fontBold, fontItalic, fontBoldItalic };
 
   // Load merged sources once.
@@ -2831,7 +2852,7 @@ async function buildPdfDoc(pageIndices) {
       for (const [name, value] of Object.entries(state.formValues)) {
         try {
           const field = form.getField(name);
-          if (field instanceof PDFTextField) field.setText(String(value ?? ''));
+          if (field instanceof PDFTextField) { try { field.setText(String(value ?? '')); } catch (_) { field.setText(sanitizePdfText(value)); } }
           else if (field instanceof PDFCheckBox) { if (value) field.check(); else field.uncheck(); }
           else if (field instanceof PDFDropdown) field.select(String(value));
         } catch (err) { console.warn('Could not set form field', name, err); }
